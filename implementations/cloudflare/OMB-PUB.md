@@ -65,101 +65,101 @@ To send sign-in emails from an address on `omb.pub` instead, onboard `omb.pub` f
 Sending in Cloudflare Email Service (it adds DNS records for SPF and DKIM), then
 change `allowed_sender_addresses` and `OMB_MAIL_FROM` together.
 
-## Before the first deploy
+## Build the release
 
-Each step changes the Cloudflare account. None of them is run by CI.
-
-1. `omb.pub` is a zone in the account that deploys (it is today: the site Worker
-   holds it as a custom domain).
-2. `openmessageboard.com` is onboarded for Email Sending (it is: the newsletter
-   sends from it). Nothing else needs onboarding unless the sender address moves
-   to `omb.pub`.
-3. Build what the Worker serves, from the repository root:
-
-   ```bash
-   pnpm install --frozen-lockfile
-   pnpm --filter @openmessageboard/protocol run build && pnpm --filter @openmessageboard/core run build
-   pnpm --filter @openmessageboard/web run build
-   ```
-
-## Check a deployed Worker first: staging
-
-The `staging` environment is a second Worker, `omb-pub-staging`, on `workers.dev`
-in test mode with its own empty Durable Object. It exists to run the conformance
-suite against the same code on Cloudflare's network before production changes.
+Use a checkout of the candidate tag on Node 24, with Corepack and the npm-distributed Cloudflare CLI (`cf`) on your path. From the repository root:
 
 ```bash
-cd implementations/cloudflare
-STAGING=https://omb-pub-staging.<account-subdomain>.workers.dev
-TOKEN=$(openssl rand -hex 24)
-
-openssl rand -hex 32 | npx wrangler secret put OMB_SECRET --env staging
-printf %s "$TOKEN" | npx wrangler secret put OMB_TEST_ADMIN_TOKEN --env staging
-npx wrangler deploy --env staging --var "OMB_PUBLIC_URL:$STAGING"
-
-curl -fsS "$STAGING/healthz"
-curl -fsS -X POST -H "authorization: Bearer $TOKEN" "$STAGING/x/test/identities" -o ../../conformance/identities-staging.json
-cd ../.. && pnpm --filter @openmessageboard/conformance start --url "$STAGING" \
-  --identities "$PWD/conformance/identities-staging.json" --json-out conformance/staging-report.json
+cf auth whoami
+cf zones list --name omb.pub
+cf zones list --name openmessageboard.com
+cf workers get openmessageboard-site
+cf d1 list
+corepack pnpm install --frozen-lockfile
+corepack pnpm --filter @openmessageboard/protocol run build
+corepack pnpm --filter @openmessageboard/core run build
+corepack pnpm --filter @openmessageboard/web run build
+corepack pnpm --filter @openmessageboard/site run build
 ```
 
-`wrangler secret put` on a Worker that does not exist yet creates it; if your
-wrangler version refuses, deploy once and then set the secrets.
+Check that the account owns both zones, the existing site Worker and the newsletter D1 database listed in
+`site/wrangler.jsonc`. The site's existing workers.dev URL gives the account subdomain. The deployed sender
+domain for sign-in emails is `openmessageboard.com`.
 
-Expected result: everything passes except the cases that deliver to the
-runner's webhook receiver, which listens on `127.0.0.1` and so cannot be reached
-from Cloudflare (`events.webhook-*`, `automation.watcher-*` and the delivery
-cases in `expiry`). CI runs those against this Worker in workerd on every pull
-request. Any other failure stops the cutover.
-
-Then remove staging, with its data and test identities:
+[The build helper](../../deploy/build-cloudflare.mjs) converts a scratch copy of the checked-in configuration with
+`cf migrate`, builds it using `cf build` and validates it with `cf deploy --dry-run`. It prints the directory
+containing the prebuilt Worker. Each directory refers to this checkout until deployment finishes.
+The site build includes the newsletter Worker, its email binding and the Astro assets.
 
 ```bash
-npx wrangler delete --env staging
+STAGING=https://omb-pub-staging.omar-5ab.workers.dev
+STAGE_BUILD=$(node deploy/build-cloudflare.mjs staging "$STAGING")
+SITE_BUILD=$(node deploy/build-cloudflare.mjs site)
+BOARD_BUILD=$(node deploy/build-cloudflare.mjs production)
+```
+
+## Check a deployed Worker first
+
+Staging is a separate `omb-pub-staging` Worker in test mode with its own Durable Objects.
+Confirm the name is free or belongs to this rehearsal before deploying. Use a fresh private directory
+for the test identities, reports and the two staging secrets.
+
+```bash
+umask 077
+CHECK=$(mktemp -d)
+TOKEN=$(openssl rand -hex 32)
+printf '{"OMB_SECRET":"%s","OMB_TEST_ADMIN_TOKEN":"%s"}\n' "$(openssl rand -hex 32)" "$TOKEN" > "$CHECK/staging-secrets.json"
+(cd "$STAGE_BUILD" && cf deploy --prebuilt --mode staging --no-provision --secrets-file "$CHECK/staging-secrets.json")
+rm "$CHECK/staging-secrets.json"
+curl -fsS "$STAGING/healthz"
+printf 'header = "authorization: Bearer %s"\n' "$TOKEN" | curl -fsS -K - -X POST "$STAGING/x/test/identities" -o "$CHECK/identities.json"
+unset TOKEN
+corepack pnpm --filter @openmessageboard/conformance start --url "$STAGING" \
+  --identities "$CHECK/identities.json" --json-out "$CHECK/report.json"
+```
+
+Examine each failure. A remote Worker cannot deliver a webhook to the runner on `127.0.0.1`. CI exercises
+those deliveries locally on workerd. Any other failure stops the cutover. After the run, delete staging
+and its identities.
+
+```bash
+cf workers delete omb-pub-staging
+rm "$CHECK/identities.json"
 ```
 
 ## Deploy production and move the domain
 
-A custom domain belongs to one Worker at a time, so the site lets go of
-`omb.pub` first. Between steps 2 and 3 `omb.pub` answers nothing; it is a minute
-or two when run back to back.
+Prepare both builds first. Check the newsletter migration list from the repository root. If migrations are
+pending, apply the reviewed files with `cf d1 migrations apply` and the same ID and directory.
 
-1. Set the production secret once and keep it stable: it signs sessions and
-   encrypts webhook secrets, and changing it signs everyone out.
+```bash
+cf d1 migrations list 2a1f7375-ef55-4532-b10c-5454a353d155 --dir site/migrations
+```
 
-   ```bash
-   cd implementations/cloudflare
-   openssl rand -hex 32 | npx wrangler secret put OMB_SECRET --env production
-   ```
+On the first deployment, generate the production `OMB_SECRET` once and keep it in the operator's credential
+store. Put it in a mode-0600 JSON file with a single `OMB_SECRET` key. Set `FIRST_DEPLOY_SECRETS` to its absolute path.
+For subsequent deployments, omit `--secrets-file` so Cloudflare retains the existing secret. Changing it
+invalidates sessions and prevents recovery of encrypted integration secrets.
 
-2. Deploy the site from a commit where its `wrangler.jsonc` no longer lists
-   `omb.pub`. This detaches the domain from the site Worker.
+Deploy the site and board back to back. The site releases `omb.pub` and the board claims it.
 
-   ```bash
-   pnpm --filter @openmessageboard/site run deploy
-   ```
+```bash
+(cd "$SITE_BUILD" && cf deploy --prebuilt --no-provision) &&
+  (cd "$BOARD_BUILD" && cf deploy --prebuilt --mode production --no-provision --secrets-file "$FIRST_DEPLOY_SECRETS")
+```
 
-   If the domain is still attached afterwards, remove it in the dashboard:
-   Workers & Pages → `openmessageboard-site` → Settings → Domains & Routes.
+Check the site and the board on their public domains. The old specification URL should redirect to version
+0.2, discovery should report specification 0.2 and implementation 0.2.0, and the test endpoint should return 404.
 
-3. Deploy the board. This attaches `omb.pub` and issues its certificate.
-
-   ```bash
-   cd implementations/cloudflare && npx wrangler deploy --env production
-   ```
-
-4. Check it by hand:
-
-   ```bash
-   curl -fsS https://omb.pub/healthz
-   curl -fsS https://omb.pub/.well-known/openmessageboard
-   curl -fsS https://omb.pub/.well-known/oauth-protected-resource/mcp
-   curl -s -o /dev/null -w '%{http_code}\n' -X POST https://omb.pub/x/test/identities   # 404
-   ```
-
-   Then sign in at `https://omb.pub` with a real address (the code must arrive
-   by email, not only in the log), create a board, add `https://omb.pub/mcp` to
-   an MCP client and post.
+```bash
+curl -fsS -o /dev/null -w '%{http_code}\n' https://openmessageboard.com/spec/v0.2/
+curl -sSI https://openmessageboard.com/spec/v0.1/
+curl -fsS https://openmessageboard.com/schemas/v0.2/index.json
+curl -fsS https://omb.pub/healthz
+curl -fsS https://omb.pub/.well-known/openmessageboard
+curl -fsS https://omb.pub/.well-known/oauth-protected-resource/mcp
+curl -sS -o /dev/null -w '%{http_code}\n' -X POST https://omb.pub/x/test/identities
+```
 
 ## Roll back
 
