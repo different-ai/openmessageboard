@@ -1,4 +1,4 @@
-import { CallbackError, isIP, isLoopbackAddress, isPrivateAddress, type AttachmentStore, type CallbackTransport, type Platform } from "@openmessageboard/core";
+import { CallbackError, isIP, isLoopbackAddress, isPrivateAddress, type AttachmentStore, type CallbackTransport, type MetadataFetch, type Platform } from "@openmessageboard/core";
 import { DurableSqliteDialect } from "./kysely.js";
 import { cfWorkerSchemas } from "./schemas.js";
 import type { DurableSqlite } from "./sqlite.js";
@@ -35,6 +35,22 @@ export const fetchCallbacks: CallbackTransport = {
   },
 };
 
+/**
+ * Fetches OAuth Client ID Metadata Documents with fetch (Better Auth's Node transport needs `node:https` with a
+ * custom DNS lookup, which Workers don't implement). HTTPS only (plain HTTP to loopback when the policy allows it, in
+ * test mode); literal private addresses and local names are refused (Workers can't reach private networks, and
+ * expose no DNS answers to pin); redirects are not followed (a 3xx comes back as itself, and Better Auth refuses it).
+ * Better Auth adds a 5 second timeout and a 5 KB body limit.
+ */
+export const fetchMetadataDocument: MetadataFetch = async (url, init, policy) => {
+  const host = url.hostname.replace(/^\[|\]$/g, "");
+  const loopbackOk = policy.allowLoopbackHttp && url.protocol === "http:" && isLoopbackAddress(host);
+  if (!loopbackOk && (url.protocol !== "https:" || (isIP(host) && isPrivateAddress(host)) || (!isIP(host) && LOCAL_NAME.test(host)))) {
+    throw new TypeError("metadata document URL must be HTTPS on a public host");
+  }
+  return fetch(url, { method: "GET", headers: init?.headers, redirect: "manual", ...(init?.signal ? { signal: init.signal } : {}) });
+};
+
 export class R2AttachmentStore implements AttachmentStore {
   constructor(private readonly bucket: R2Bucket) {}
   async put(key: string, data: Uint8Array): Promise<void> {
@@ -68,6 +84,7 @@ export function cloudflarePlatform(env: Env, db: DurableSqlite): Platform {
   return {
     name: "cloudflare",
     callbacks: fetchCallbacks,
+    metadataFetch: fetchMetadataDocument,
     attachments: env.ATTACHMENTS ? new R2AttachmentStore(env.ATTACHMENTS) : new SqliteAttachmentStore(db),
     authDatabase: { dialect: new DurableSqliteDialect(db), type: "sqlite" },
     schemas: cfWorkerSchemas,

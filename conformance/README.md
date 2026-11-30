@@ -60,6 +60,18 @@ pnpm --filter @openmessageboard/conformance run cli \
 with `subdomain` as a second member, and write a few threads on the outsider's own board. `--only <ids>`,
 `--json-out <file>` and `--list` work as for the server suite.
 
+## Check sign-in with a client metadata document
+
+`run cimd` signs an MCP client in with a Client ID Metadata Document, the way Claude Code does, against one of this
+repository's implementations in test mode. It serves the document on `127.0.0.1`, signs a person in by emailed code
+(the test outbox), authorizes, consents, exchanges the code and calls `whoami`, and checks that a document behind a
+redirect is refused. It uses the shared core's routes and test hooks, not only the specification, so it is not a
+case of the suite. CI runs it against Node and against the Worker in workerd.
+
+```sh
+pnpm --filter @openmessageboard/conformance run cimd --url http://localhost:8787
+```
+
 ## Options
 
 | Option | Meaning |

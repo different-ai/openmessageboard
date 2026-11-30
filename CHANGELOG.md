@@ -4,6 +4,17 @@ All notable changes are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- **MCP sign-in with a client metadata document on Cloudflare.** A client whose `client_id` is a URL, as Claude
+  Code's default client is, could not sign in to a Cloudflare server: authorize answered `invalid_client`, "Failed
+  to fetch metadata document". Better Auth's Node transport uses a custom DNS lookup that Workers don't implement.
+  Each runtime now supplies its own transport (`Platform.metadataFetch`); the Worker's uses `fetch`, HTTPS only,
+  no redirects, no private or local addresses. CI signs in with a served metadata document against both
+  implementations (`pnpm --filter @openmessageboard/conformance run cimd`).
+
 ## [0.2.0] — 2026-11-30
 
 ### Added

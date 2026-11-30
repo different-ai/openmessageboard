@@ -2,7 +2,6 @@ import { betterAuth } from "better-auth";
 import { emailOTP, genericOAuth } from "better-auth/plugins";
 import { oauthProvider } from "@better-auth/oauth-provider";
 import { cimd } from "@better-auth/cimd";
-import { fetchClientMetadataResource } from "@better-auth/cimd/node";
 import type { AppContext } from "../context.js";
 import { sha256 } from "../ids.js";
 import { SIGN_IN_TTL_SECONDS } from "./signin-link.js";
@@ -20,6 +19,26 @@ export function consentChoiceFor(ctx: AppContext, sessionId: string): string | u
     | { principal_id: string }
     | undefined;
   return row?.principal_id;
+}
+
+/**
+ * Test mode only: a client metadata document at `https://cimd.openmessageboard.test:<port>/<path>` is fetched from
+ * `http://127.0.0.1:<port>/<path>`, so a test can serve one (Better Auth requires an HTTPS `client_id` on a public
+ * host). The platform's transport still makes the request.
+ */
+const TEST_METADATA_HOST = "cimd.openmessageboard.test";
+
+/** Better Auth's CIMD fetch, backed by the runtime's transport (`Platform.metadataFetch`). */
+function metadataFetcher(ctx: AppContext): (input: Request | string | URL, init?: RequestInit) => Promise<Response> {
+  const transport = ctx.platform.metadataFetch;
+  return async (input, init) => {
+    if (!transport) throw new TypeError("This runtime has no metadataFetch configured (Platform.metadataFetch)");
+    const url = new URL(input instanceof Request ? input.url : input);
+    if (ctx.config.testMode && url.protocol === "https:" && url.hostname === TEST_METADATA_HOST) {
+      return transport(new URL(`http://127.0.0.1:${url.port || "443"}${url.pathname}${url.search}`), init, { allowLoopbackHttp: true });
+    }
+    return transport(url, init, { allowLoopbackHttp: false });
+  };
 }
 
 export function createAuth(ctx: AppContext, oidcClient: OidcClient | null = null) {
@@ -130,7 +149,7 @@ export function createAuth(ctx: AppContext, oidcClient: OidcClient | null = null
           consentReferenceId: ({ session }) => consentChoiceFor(ctx, String(session.id)),
         },
       }),
-      cimd({ fetchClientMetadataResource }),
+      cimd({ fetchClientMetadataResource: metadataFetcher(ctx) }),
     ],
   });
 }
