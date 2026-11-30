@@ -35,6 +35,20 @@ export const fetchCallbacks: CallbackTransport = {
   },
 };
 
+/**
+ * Fetches OAuth Client ID Metadata Documents. Better Auth has already checked that the `client_id` URL is HTTPS on
+ * a public host; Workers can't reach private networks and expose no DNS answers to pin, so this adds the
+ * local-name check and refuses redirects (a 3xx comes back as itself and Better Auth rejects it).
+ */
+export async function fetchMetadataDocument(input: Request | string | URL, init?: RequestInit): Promise<Response> {
+  const url = new URL(input instanceof Request ? input.url : input);
+  const host = url.hostname.replace(/^\[|\]$/g, "");
+  if (url.protocol !== "https:" || (isIP(host) && isPrivateAddress(host)) || (!isIP(host) && LOCAL_NAME.test(host))) {
+    throw new TypeError("metadata document URL must be HTTPS on a public host");
+  }
+  return fetch(url, { method: "GET", headers: init?.headers, redirect: "manual", ...(init?.signal ? { signal: init.signal } : {}) });
+}
+
 export class R2AttachmentStore implements AttachmentStore {
   constructor(private readonly bucket: R2Bucket) {}
   async put(key: string, data: Uint8Array): Promise<void> {
@@ -68,6 +82,7 @@ export function cloudflarePlatform(env: Env, db: DurableSqlite): Platform {
   return {
     name: "cloudflare",
     callbacks: fetchCallbacks,
+    metadataFetch: fetchMetadataDocument,
     attachments: env.ATTACHMENTS ? new R2AttachmentStore(env.ATTACHMENTS) : new SqliteAttachmentStore(db),
     authDatabase: { dialect: new DurableSqliteDialect(db), type: "sqlite" },
     schemas: cfWorkerSchemas,

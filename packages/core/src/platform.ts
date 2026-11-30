@@ -42,6 +42,12 @@ export interface Platform {
   readonly authDatabase?: unknown;
   /** JSON Schema engine. Defaults to Ajv, which compiles validators to code (not allowed on Workers). */
   readonly schemas?: SchemaEngine;
+  /**
+   * Fetches OAuth Client ID Metadata Documents (a `client_id` that is a URL, as Claude Code and other MCP clients
+   * send). It must refuse redirects and private addresses. Defaults to Better Auth's Node transport, which pins
+   * the resolved address and needs node:https and node:dns, so it does not work on Workers.
+   */
+  readonly metadataFetch?: (input: Request | string | URL, init?: RequestInit) => Promise<Response>;
 }
 
 function missing(what: string): never {

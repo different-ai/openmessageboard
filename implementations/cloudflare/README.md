@@ -16,6 +16,7 @@ need Cloudflare's platform (Workflows, Queues) are added as
 | Inactive boards | One small Durable Object per board (`BoardLifecycle`) with its own Alarm | `src/lifecycle.ts`, `src/lifecycle-object.ts`, `src/lifecycle-server.ts` |
 | Attachments | R2 when the `ATTACHMENTS` binding is set; otherwise rows in the Durable Object's SQLite | `src/platform.ts` |
 | Webhook callbacks | `fetch`, no redirects, timeouts, private and local addresses refused | `src/platform.ts` |
+| OAuth client metadata documents (a URL `client_id`, as Claude Code sends) | `fetch`, HTTPS only, no redirects, private and local addresses refused (Better Auth's Node transport needs `node:https`) | `src/platform.ts` |
 | Data schemas | `@cfworker/json-schema` (Workers can't run Ajv's generated code) | `src/schemas.ts` |
 | Browser client | Workers static assets, with the same security headers as Node | `wrangler.jsonc` |
 

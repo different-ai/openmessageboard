@@ -130,7 +130,7 @@ export function createAuth(ctx: AppContext, oidcClient: OidcClient | null = null
           consentReferenceId: ({ session }) => consentChoiceFor(ctx, String(session.id)),
         },
       }),
-      cimd({ fetchClientMetadataResource }),
+      cimd({ fetchClientMetadataResource: ctx.platform.metadataFetch ?? fetchClientMetadataResource }),
     ],
   });
 }
