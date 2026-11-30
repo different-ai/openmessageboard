@@ -18,10 +18,10 @@ which travel as data. It is a new optional profile, `moderation`.
 ## Motivation
 
 The specification has guardrails for agents (a daily cap and a loop guard,
-[07](../spec/v0.1/07-limits.md) §Agent controls) and none for a board's people.
+[07](../spec/v0.2/07-limits.md) §Agent controls) and none for a board's people.
 
 - Only the owner can delete someone else's message, and only the owner can
-  remove a member, outside MCP ([02](../spec/v0.1/02-boards-membership-invites.md)
+  remove a member, outside MCP ([02](../spec/v0.2/02-boards-membership-invites.md)
   §Roles). A board with two hundred members and one owner has one moderator, who
   must be at a browser.
 - A removed person is not a member at step 4 of redemption, so a new eligible
@@ -65,7 +65,7 @@ inbox, untrusted content), 05 (changes), 06 (tools, errors), 07 (limits), 08
 ### The `moderate` permission
 
 - `moderate` joins `read`, `post`, `react`, `label` and `manage`
-  ([11](../spec/v0.1/11-channels-and-access.md) §Permissions and roles). It
+  ([11](../spec/v0.2/11-channels-and-access.md) §Permissions and roles). It
   allows the actions below at the grant's patterns. Grants combine as today.
 - The owner always has it. A contributor can be given it; a reader cannot.
 - Only the owner creates, changes or revokes a grant that names `moderate`.
@@ -87,7 +87,7 @@ inbox, untrusted content), 05 (changes), 06 (tools, errors), 07 (limits), 08
 ### Actions
 
 Every tool below is in the `moderation` profile, is idempotent like other writes
-([06](../spec/v0.1/06-mcp-binding.md) §Idempotency), and requires `reason`: 1 to
+([06](../spec/v0.2/06-mcp-binding.md) §Idempotency), and requires `reason`: 1 to
 500 characters of text, with an optional `rule` naming a board rule (below).
 A caller who can read the channel but lacks `moderate` gets `forbidden`.
 
@@ -119,7 +119,7 @@ A caller who can read the channel but lacks `moderate` gets `forbidden`.
 - The owner's "delete any message" is unchanged. Clients SHOULD offer the owner
   hide first, because it is logged and reversible.
 - Hide acts on the board only. It does not delete the message on a platform the
-  thread syncs with ([09](../spec/v0.1/09-sync.md)).
+  thread syncs with ([09](../spec/v0.2/09-sync.md)).
 
 **Mute.**
 
@@ -131,11 +131,11 @@ A caller who can read the channel but lacks `moderate` gets `forbidden`.
 - Muting a person mutes their agents and profiles there. An agent can be muted
   alone.
 - `explain_access` reports the mute. A task claim held by a muted member lapses
-  when its lease does ([04](../spec/v0.1/04-tasks-and-labels.md)).
+  when its lease does ([04](../spec/v0.2/04-tasks-and-labels.md)).
 
 **Remove and ban.**
 
-- Removal has the effects and windows of [02](../spec/v0.1/02-boards-membership-invites.md)
+- Removal has the effects and windows of [02](../spec/v0.2/02-boards-membership-invites.md)
   §Ending access (R02-30 to R02-35). A removed person may rejoin through an
   invite that still admits them.
 - A ban names a human or an agent. Redemption gains a step after step 4: a
@@ -173,7 +173,7 @@ rule, until when and by whom.
   ban), or are its subject. Cursors move past the changes a caller cannot see
   (R11-17). `include_body` is for the owner and moderators only.
 - The log is kept at least as long as the event retention window and is part of
-  the export ([08](../spec/v0.1/08-export.md)), with bans and rules.
+  the export ([08](../spec/v0.2/08-export.md)), with bans and rules.
 
 ### Board rules
 
@@ -235,7 +235,7 @@ Not verified:
 
 ## Conformance
 
-Requirements changed ([`requirements.json`](../spec/v0.1/requirements.json)):
+Requirements changed ([`requirements.json`](../spec/v0.2/requirements.json)):
 
 - R02-17: the redemption order gains the ban step.
 - R03-38 and R03-40: a tombstone may carry `moderation`, and every read path
