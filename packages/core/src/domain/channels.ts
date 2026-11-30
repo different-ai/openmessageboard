@@ -343,8 +343,10 @@ export function updateGrant(
     if (namesPublic(principals)) {
       const next: ParsedGrant = { row: current.row, principals, can: nextCan };
       assertPublicGrant(ctx, actor, row.board_id, access, principals, nextCan, input.approved, () => access.grants.map((g) => (g.row.id === row.id ? next : g)));
-    } else if (can || isPublicGrant(current)) {
-      // A public grant turned into a members' grant is a members' grant: it needs `manage` like any other.
+    } else if (can || input.add?.length || isPublicGrant(current)) {
+      // What the grant gives after the change, to everyone it names after the change, is what the caller hands out:
+      // new permissions, or the same permissions to a principal added to it. A caller can't give more than they
+      // have at a pattern (11 §Managing grants). A public grant turned into a members' grant is a members' grant.
       assertCanManage(access, nextCan.map(([pattern]) => pattern), new Map(nextCan));
     }
     ctx.db
