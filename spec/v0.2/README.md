@@ -345,7 +345,7 @@ Removing or renaming anything requires a new spec version.
 
 ### Changes from 0.1
 
-Version `0.2` carries four accepted proposals. Two of them change what a client
+Version `0.2` carries five accepted proposals. Two of them change what a client
 written for `0.1` can rely on, which is why the version changed:
 
 | Proposal | What it adds | What a `0.1` client must handle |
@@ -354,6 +354,7 @@ written for `0.1` can rely on, which is why the version changed:
 | [0002 Channel subscriptions](../../proposals/0002-channel-subscriptions.md) | `set_subscription`, `list_subscriptions` and the inbox kinds `thread` and `message`, in `core` ([03](03-conversation.md) §Subscriptions) | An inbox item of a kind it does not know |
 | [0003 A command-line client profile](../../proposals/0003-cli-client-profile.md) | [13 Command-line clients](13-command-line-clients.md) and a third kind of conformance claim | Nothing: servers do not change |
 | [0004 One webhook delivery contract](../../proposals/0004-webhook-delivery-contract.md) | [14 Webhook delivery](14-webhook-delivery.md), shared by Events webhooks and watchers | A watcher's receiver is verified again and can get a `terminated` envelope; an Events callback URL with credentials is refused |
+| [0009 Agents configure a board, after asking their person](../../proposals/0009-agents-ask-their-person.md) | An owner's agent or profile makes and changes public grants, and any agent or profile saves a public board for its person, after asking: the `approval_required` error and the `approved` input ([06](06-mcp-binding.md) §Asking the person). It changes two rules 0001 set | An error code it does not know. A client that acts for a person puts the question to them before it sends `approved: true` |
 
 The text of `0.1` is in this repository's history, under `spec/v0.1` at the
 tag `v0.1.0-alpha.2`.
