@@ -7,13 +7,13 @@ Every numbered requirement of OpenMessageBoard 0.2, quoted from the specificatio
 
 | | Requirements |
 |---|---:|
-| Checked by at least one conformance case | 303 |
+| Checked by at least one conformance case | 304 |
 | Not checked: `client` | 10 |
 | Not checked: `process` | 3 |
 | Not checked: `internal` | 42 |
 | Not checked: `external` | 27 |
 | Not checked: `gap` | 38 |
-| **Total** | **423** |
+| **Total** | **424** |
 
 | Reason | Meaning |
 |---|---|
@@ -1571,7 +1571,7 @@ Source: [11-channels-and-access.md](11-channels-and-access.md)
 
 <a id="r11-60"></a>**R11-60** · server · checked by `public.agent-asks-first`
 
-> Revoking a public grant needs no approval: it only closes.
+> Revoking a public grant needs no approval where it only closes.
 
 <a id="r11-61"></a>**R11-61** · server · checked by `public.agent-asks-first`
 
@@ -1588,6 +1588,10 @@ Source: [11-channels-and-access.md](11-channels-and-access.md)
 <a id="r11-64"></a>**R11-64** · server · checked by `public.agent-asks-first`
 
 > `unsave_board` needs no approval.
+
+<a id="r11-65"></a>**R11-65** · server · checked by `public.agent-asks-first`
+
+> revoking that one opens channels, so an agent or a profile is asked first, as for a change
 
 ## 12-schedules-and-watchers
 

@@ -183,6 +183,34 @@ function publicGrantAsk(ctx: AppContext, boardId: string, before: ParsedGrant[],
 }
 
 /**
+ * What revoking a public grant would open. A public grant that gives nothing at a pattern keeps that pattern closed
+ * where another public grant would open it, so revoking it is not only a closing. `patterns` are the patterns it
+ * gives nothing at that would read as open once it is gone (which covers channels made later); `channels` are the
+ * channels that exist now and would open. Both empty: revoking only closes.
+ */
+function revokingOpens(ctx: AppContext, boardId: string, before: ParsedGrant[], grant: ParsedGrant): { patterns: string[]; channels: string[]; after: ParsedGrant[] } {
+  const after = before.filter((g) => g.row.id !== grant.row.id);
+  const wouldOpen = (target: string) => publicMask(before, target) === 0 && publicMask(after, target) !== 0;
+  const paths = (ctx.db.prepare("SELECT path FROM channels WHERE board_id = ? ORDER BY path").all(boardId) as { path: string }[]).map((r) => r.path);
+  return { patterns: grant.can.filter(([pattern, mask]) => mask === 0 && wouldOpen(pattern)).map(([pattern]) => pattern), channels: paths.filter(wouldOpen), after };
+}
+
+/**
+ * The question an agent puts to the owner before it revokes a public grant whose going would open channels. Server
+ * text only, like `publicGrantAsk`.
+ */
+function publicRevokeAsk(ctx: AppContext, boardId: string, opens: { patterns: string[]; channels: string[] }): string {
+  const list = (items: string[]) => items.slice(0, MAX_CHANNELS_IN_ASK).join(", ") + (items.length > MAX_CHANNELS_IN_ASK ? ` and ${items.length - MAX_CHANNELS_IN_ASK} more` : "");
+  return [
+    opens.patterns.length
+      ? `Revoke the public grant that keeps ${opens.patterns.join(", ")} closed on the board ${boardUrl(ctx.config.publicUrl, boardId)}?`
+      : `Revoke a public grant that keeps channels closed on the board ${boardUrl(ctx.config.publicUrl, boardId)}?`,
+    "Another public grant covers those channels, so everyone signed in on this server, member or not, could then read every thread there, including what is already posted.",
+    opens.channels.length ? `Channels it opens now: ${list(opens.channels)}.` : "No channel that exists now is opened by it.",
+  ].join(" ");
+}
+
+/**
  * The rules for a grant that names the public (11 §Public access): the server offers public access, the grant
  * names the public alone, it gives `read` or nothing, and only the board's owner makes or changes it, themselves
  * or through an agent or profile of theirs. An agent or profile needs the owner's approval: without
@@ -355,7 +383,7 @@ export function updateGrant(
   });
 }
 
-export function revokeGrant(ctx: AppContext, actor: Actor, grantId: string): { grant_id: string; revoked: boolean } {
+export function revokeGrant(ctx: AppContext, actor: Actor, grantId: string, approved?: boolean): { grant_id: string; revoked: boolean } {
   const boardId = getGrantRow(ctx, grantId)?.board_id;
   if (boardId) hitWriteRate(ctx, actor, boardId);
   return tx(ctx, (emit) => {
@@ -363,8 +391,18 @@ export function revokeGrant(ctx: AppContext, actor: Actor, grantId: string): { g
     if (!row) throw notFound("Grant");
     requireMember(ctx, actor, row.board_id, "reader", "Grant");
     const access = ChannelAccess.load(ctx, row.board_id, actor);
-    // Revoking a public grant needs no approval: it only closes.
-    assertCanReach(ctx, actor, access, parseGrant(row));
+    const current = parseGrant(row);
+    assertCanReach(ctx, actor, access, current);
+    // Revoking a public grant needs no approval where it only closes. One that gives nothing at a pattern keeps that
+    // pattern closed where another public grant would open it: revoking that one opens channels, so an agent or
+    // profile of the owner asks first, as it does for a change.
+    if (isPublicGrant(current) && publicGrantCaller(ctx, actor, row.board_id, access) === "for_owner") {
+      const opens = revokingOpens(ctx, row.board_id, access.grants, current);
+      if (opens.patterns.length || opens.channels.length) {
+        if (actor.via === "workload") throw noPersonToAsk();
+        if (approved !== true) throw approvalRequired(publicRevokeAsk(ctx, row.board_id, opens));
+      }
+    }
     ctx.db.prepare("DELETE FROM grants WHERE id = ?").run(row.id);
     grantsChanged(ctx, emit, row.board_id, actor.id);
     return { grant_id: row.id, revoked: true };

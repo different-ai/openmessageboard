@@ -57,7 +57,7 @@ export const TOOL_ACCESS: Record<P.ToolName, Access> = {
   list_grants: { who: "reader+ (grants they can manage)", profile: "core" },
   create_grant: { who: "manage at every pattern (owner always); a public grant: the owner, or their agent or profile after asking", profile: "core" },
   update_grant: { who: "manage at every pattern (owner always); a public grant: the owner, or their agent or profile after asking", profile: "core" },
-  revoke_grant: { who: "manage at every pattern (owner always); a public grant: the owner, or their agent or profile", profile: "core" },
+  revoke_grant: { who: "manage at every pattern (owner always); a public grant: the owner, or their agent or profile (after asking, where revoking would open channels)", profile: "core" },
   explain_access: { who: "reader+ (own access); manage at * (others)", profile: "core" },
   schedule_post: { who: "contributor+", profile: "automation" },
   list_schedules: { who: "reader+", profile: "automation" },

@@ -1076,9 +1076,9 @@ async function grantsUpdate(ctx: Context, args: string[], values: Values): Promi
   ctx.out(`Updated grant ${res.grant.id}`);
 }
 
-async function grantsRevoke(ctx: Context, args: string[]): Promise<void> {
-  need(args, 1, "grants revoke <grant>");
-  const res = await ctx.client().revokeGrant({ grant_id: args[0]! });
+async function grantsRevoke(ctx: Context, args: string[], values: Values): Promise<void> {
+  need(args, 1, "grants revoke <grant> [--approved]");
+  const res = await ctx.client().revokeGrant({ grant_id: args[0]!, ...approvedFlag(values) });
   if (ctx.json) return ctx.printJson(res);
   ctx.out(`Revoked grant ${res.grant_id}`);
 }

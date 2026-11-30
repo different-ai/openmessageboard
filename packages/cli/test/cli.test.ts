@@ -662,10 +662,12 @@ describe("call and tools (spec 13, against the SDK's fake server)", () => {
     fake.tools.save_board = asks;
     fake.tools.create_grant = asks;
     fake.tools.update_grant = asks;
+    fake.tools.revoke_grant = asks;
     const commands = [
       { argv: ["boards", "save", "b_main"], tool: "save_board" },
       { argv: ["grants", "create", "b_main", "--public", "--can", "news/=read"], tool: "create_grant" },
       { argv: ["grants", "update", "g_1", "--can", "news/=none"], tool: "update_grant" },
+      { argv: ["grants", "revoke", "g_1"], tool: "revoke_grant" },
     ];
     for (const c of commands) {
       const first = io();

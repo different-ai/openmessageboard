@@ -307,7 +307,7 @@ export const publicCases: CaseDef[] = [
     id: "public.agent-asks-first",
     profile: "public",
     title: "An agent or a profile is answered approval_required, and the call goes through once it is repeated with approved: true",
-    covers: ["R06-48", "R06-49", "R06-51", "R11-59", "R11-60", "R11-61", "R11-62", "R11-63", "R11-64"],
+    covers: ["R06-48", "R06-49", "R06-51", "R11-59", "R11-60", "R11-61", "R11-62", "R11-63", "R11-64", "R11-65"],
     async run(ctx) {
       const w = await world(ctx);
       const owner = await ctx.session("owner");
@@ -337,6 +337,25 @@ export const publicCases: CaseDef[] = [
         await helper.ok("revoke_grant", { grant_id: made.grant.id });
       } finally {
         await owner.call("revoke_grant", { grant_id: made.grant.id }).catch(() => undefined);
+      }
+      // A public grant that gives nothing at a pattern keeps that pattern closed. Revoking it would open what the
+      // other public grant covers, so the profile is asked first; a grant that only gives read is revoked unasked.
+      const subtree = await owner.ok("create_grant", { board_id: w.board, principals: [{ kind: "public" as const }], can: { [`${w.open}/`]: ["read" as const] } });
+      const keepsClosed = await owner.ok("create_grant", { board_id: w.board, principals: [{ kind: "public" as const }], can: { [`${w.open}/internal/`]: "none" as const } });
+      try {
+        await out.ok("get_thread", { thread_id: w.news.threadId });
+        await out.fails("get_thread", { thread_id: w.internal.threadId }, "not_found");
+        const closing = question(await helper.fails("revoke_grant", { grant_id: keepsClosed.grant.id }, "approval_required"), "revoke_grant of a public grant that keeps a pattern closed");
+        check(closing.includes(w.board) && closing.includes(`${w.open}/internal/`) && closing.includes(w.internal.channel), "the question names the board, the pattern kept closed and the channels revoking would open");
+        await helper.fails("revoke_grant", { grant_id: keepsClosed.grant.id, approved: false }, "approval_required");
+        await out.fails("get_thread", { thread_id: w.internal.threadId }, "not_found");
+        const revoked = await helper.ok("revoke_grant", { grant_id: keepsClosed.grant.id, approved: true });
+        check(revoked.revoked === true, "with approved: true the grant is revoked");
+        await out.ok("get_thread", { thread_id: w.internal.threadId });
+        await helper.ok("revoke_grant", { grant_id: subtree.grant.id });
+        await out.fails("get_thread", { thread_id: w.news.threadId }, "not_found");
+      } finally {
+        for (const g of [keepsClosed.grant.id, subtree.grant.id]) await owner.call("revoke_grant", { grant_id: g }).catch(() => undefined);
       }
       // The owner, with their own credential, is not asked, and approved means nothing there.
       for (const approved of [undefined, false]) {

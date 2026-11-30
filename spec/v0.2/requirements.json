@@ -2741,7 +2741,7 @@
       "doc": "11-channels-and-access.md",
       "section": "Public access > Public grants",
       "party": "server",
-      "quote": "Revoking a public grant needs no approval: it only closes."
+      "quote": "Revoking a public grant needs no approval where it only closes."
     },
     {
       "id": "R11-61",
@@ -2770,6 +2770,13 @@
       "section": "Public access > Agents",
       "party": "server",
       "quote": "`unsave_board` needs no approval."
+    },
+    {
+      "id": "R11-65",
+      "doc": "11-channels-and-access.md",
+      "section": "Public access > Public grants",
+      "party": "server",
+      "quote": "revoking that one opens channels, so an agent or a profile is asked first, as for a change"
     },
     {
       "id": "R12-01",

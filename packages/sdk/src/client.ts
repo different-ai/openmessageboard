@@ -577,7 +577,8 @@ export class OmbClient {
   /**
    * A grant to the public (`principals: [{ kind: "public" }]`) is for the board's owner, or an agent or profile of
    * the owner's. An agent or profile is first refused with `approval_required` (see `approvalQuestion`): ask the
-   * owner, then call again with `approved: true`. The same goes for `updateGrant` on a public grant.
+   * owner, then call again with `approved: true`. The same goes for `updateGrant` on a public grant, and for
+   * `revokeGrant` on a public grant whose going would open channels (it kept closed what another public grant opens).
    */
   createGrant(input: ToolInput<"create_grant">, options?: CallOptions) {
     return this.call("create_grant", input, options);
