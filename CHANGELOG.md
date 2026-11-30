@@ -165,6 +165,10 @@ All notable changes are recorded here. The format follows
   lists the grant as "The public", and offers Edit and Revoke for it to the owner only.
 - When access expired, a webhook subscriber didn't get its signed `terminated` envelope: housekeeping ended the
   subscription before the events worker could send it.
+- `update_grant` let a member add a principal to a grant that gives more than the member has. Someone with `manage`
+  but not `read` at a pattern could not create a `read` grant there, but could add themself, or anyone, to an
+  existing one. Adding a principal now follows the same rule as creating a grant: a caller can't give more than
+  they have at a pattern. Removing a principal, and narrowing what a grant gives, are unchanged.
 
 ### Changed
 

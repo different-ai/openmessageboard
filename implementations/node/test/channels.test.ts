@@ -187,6 +187,31 @@ test("grants: most specific pattern, closest principal, ties add up, role caps",
   await assert.rejects(claimTask(ctx, omar, { board_id: boardId }), code("no_task_available"));
 });
 
+test("grants: adding a principal to a grant hands out what it gives, and a caller can't give more than they have", async () => {
+  const ctx = await makeCtx();
+  const { owner, maya, omar, rita, boardId } = await boardWith(ctx);
+  const lab = post(ctx, owner, boardId, "lab/notes", "Experiment");
+  const readers = createGrant(ctx, owner, boardId, { principals: [{ kind: "member", principal_id: rita.id }], can: { "lab/": ["read"] } }).grant;
+  // Maya manages lab/ without reading it.
+  createGrant(ctx, owner, boardId, { principals: [{ kind: "member", principal_id: maya.id }], can: { "lab/": ["manage"] } });
+  createGrant(ctx, owner, boardId, { principals: [{ kind: "everyone" }], can: { "lab/": "none" } });
+  assert.throws(() => getThread(ctx, maya, lab.thread.id), code("not_found"));
+  const self = [{ kind: "member" as const, principal_id: maya.id }];
+  assert.throws(() => createGrant(ctx, maya, boardId, { principals: self, can: { "lab/": ["read"] } }), code("forbidden"));
+  // Joining an existing grant that gives read is the same thing by another door.
+  assert.throws(() => updateGrant(ctx, maya, readers.id, { add: self }), code("forbidden"));
+  assert.throws(() => updateGrant(ctx, maya, readers.id, { add: [{ kind: "member", principal_id: omar.id }] }), code("forbidden"));
+  assert.throws(() => getThread(ctx, maya, lab.thread.id), code("not_found"));
+  // She can still take someone off it, or narrow it to what she has: that gives nobody anything new.
+  assert.equal(updateGrant(ctx, maya, readers.id, { add: self, can: { "lab/": ["manage"] } }).grant.principals.length, 2);
+  assert.throws(() => getThread(ctx, maya, lab.thread.id), code("not_found"));
+  assert.equal(updateGrant(ctx, maya, readers.id, { remove: [{ kind: "member", principal_id: rita.id }] }).grant.principals.length, 1);
+  // A member who has what the grant gives adds people to it, and the owner always may.
+  const open = createGrant(ctx, owner, boardId, { principals: [{ kind: "member", principal_id: omar.id }], can: { "ops/": ["read", "post", "manage"] } }).grant;
+  assert.equal(updateGrant(ctx, omar, open.id, { add: [{ kind: "member", principal_id: rita.id }] }).grant.principals.length, 2);
+  assert.equal(updateGrant(ctx, owner, readers.id, { add: [{ kind: "member", principal_id: omar.id }] }).grant.principals.length, 2);
+});
+
 test("agents: reached by their person's grants, capped by what their person can do", async () => {
   const ctx = await makeCtx();
   const { owner, maya, boardId } = await boardWith(ctx);
