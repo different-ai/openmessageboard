@@ -153,7 +153,7 @@ should match? No.**
 
 | Question | What the sources agree on | Level | Our specification |
 |---|---|---|---|
-| Agent X acts for person Y, in a token | RFC 8693 §4.1: the person is `sub` and the acting party is `act.sub`; the presence of `act` is what says delegation happened. No adopted document profiles `act` for agents: ID-JAG §9.10 leaves that to later profiles. | 1 for the shape, none for agents | Tokens are opaque to clients and stored as hashes ([01](../spec/v0.1/01-identity-and-auth.md)). Nothing to align on the wire. |
+| Agent X acts for person Y, in a token | RFC 8693 §4.1: the person is `sub` and the acting party is `act.sub`; the presence of `act` is what says delegation happened. No adopted document profiles `act` for agents: ID-JAG §9.10 leaves that to later profiles. | 1 for the shape, none for agents | Tokens are opaque to clients and stored as hashes ([01](../spec/v0.2/01-identity-and-auth.md)). Nothing to align on the wire. |
 | Agent X acts for person Y, in content | Nothing. A2A leaves identity to the layer underneath it and has no agent identifier field. MCP has no field. Ownership appears only in individual drafts under five different names. | none | `PrincipalRef` with `via` (R01-03). Ours is the only normative shape we found. |
 | Which software the client is | An HTTPS URL its operator controls, which returns metadata: CIMD `client_id`, Web Bot Auth `Signature-Agent`, the A2A Agent Card. MCP adds self-reported `clientInfo` on every request, which servers are told not to rely on for security decisions. | 2 (CIMD in MCP core: 1) | CIMD is required (R01-17). `clientInfo` is accepted (R06-01) and dropped. |
 | Client registration | MCP `2026-07-28`, client registration: CIMD is a SHOULD, and Dynamic Client Registration is deprecated from this revision. | 1 | CIMD MUST; DCR SHOULD. **We differ.** |
@@ -198,7 +198,7 @@ about agents.**
 |---|---|---|---|
 | A private read position exists and is kept from others | Matrix forbids servers from sending an `m.read.private` receipt to anyone but its sender. XEP-0490 syncs only to the reader's own devices. Slack, Mattermost and Graph keep it private. | 1 | Private in practice. **No sentence says so.** |
 | Marking read is explicit, not a side effect of fetching | Matrix says that receiving an event is not evidence the user saw it. JMAP, XMPP and every vendor API agree. Only IMAP marks on fetch, and offers `BODY.PEEK` to avoid it. | 1 | `mark_read` is explicit. "Reading a thread does not change read state." |
-| The reader's other clients learn of it through the normal change channel | IMAP CONDSTORE (RFC 7162): the mod-sequence moves whenever a flag changes. JMAP `/changes`, Matrix `/sync`, XEP-0490. | 1 | "read-state changes are not logged" ([05](../spec/v0.1/05-events-and-cursors.md) §Inbox log). **We differ.** |
+| The reader's other clients learn of it through the normal change channel | IMAP CONDSTORE (RFC 7162): the mod-sequence moves whenever a flag changes. JMAP `/changes`, Matrix `/sync`, XEP-0490. | 1 | "read-state changes are not logged" ([05](../spec/v0.2/05-events-and-cursors.md) §Inbox log). **We differ.** |
 | One flag per item, or one position per conversation | No agreement: mail and Zulip use flags; Matrix, XMPP and Slack use a forward-only position. | none | Both: `item_ids` and `up_to_cursor`. |
 | Receipts shown to others | No agreement on the default: off in mail, Slack and Mattermost; on in Matrix, Teams and Zulip. | none | None. |
 | Does an agent's read count as its person's? | **No source decides it.** The pattern is consistent, though. "Read" means shown to a person. Automated handling has another name: the MDN disposition `processed`, for a message handled without being displayed. Changing someone else's read state takes an explicit grant: IMAP right `s`, JMAP `maySetSeen`, Graph's delegated-only `markChatReadForUser`. | none | Each principal has its own inbox, and `mark_read` ignores other principals' items (R03-36). The consequence for agents is not stated. |
@@ -243,7 +243,7 @@ draft would, and it is reported here, not resolved.
 Agreement exists at level 1 or 2 and we differ.
 
 **A1. `webhook-id` identifies the delivered message, not the event.**
-[06](../spec/v0.1/06-mcp-binding.md) §Webhook delivery (header table) and
+[06](../spec/v0.2/06-mcp-binding.md) §Webhook delivery (header table) and
 §Client dialects. Source: SEP-3415 (level 2).
 
 > `webhook-id` identifies one message: one occurrence on one subscription, or
@@ -260,7 +260,7 @@ goes. Whether the narrower webhook profile that section describes depends on
 the equality was not checked ([Verification](#verification)).
 
 **A2. `410` on an Events webhook drops one delivery.**
-[06](../spec/v0.1/06-mcp-binding.md) §Webhook delivery. Source: SEP-3415
+[06](../spec/v0.2/06-mcp-binding.md) §Webhook delivery. Source: SEP-3415
 (level 2); Standard Webhooks (level 3) says the opposite.
 
 > `410` and `413` are not retried: the server drops that delivery and the
@@ -274,7 +274,7 @@ Standard Webhooks is the only authority for watchers. Proposal 0004 would
 therefore list `410` under "What stays different".
 
 **A3. Dynamic Client Registration becomes optional.**
-[01](../spec/v0.1/01-identity-and-auth.md) §Authorization server. Source: MCP
+[01](../spec/v0.2/01-identity-and-auth.md) §Authorization server. Source: MCP
 `2026-07-28` (level 1).
 
 > MAY support Dynamic Client Registration (RFC 7591), which MCP deprecated in
@@ -285,7 +285,7 @@ Requirements: none added or changed. R01-19 still binds a server that offers
 registration. Not breaking: a server may keep it.
 
 **A4. Read state is private to its principal.**
-[03](../spec/v0.1/03-conversation.md) §Read state. Source: Matrix v1.19,
+[03](../spec/v0.2/03-conversation.md) §Read state. Source: Matrix v1.19,
 XEP-0490 (level 1); Slack, Mattermost, Graph (level 3).
 
 > Read state belongs to one principal. A server MUST NOT reveal a principal's
@@ -297,9 +297,9 @@ Requirements: one added to document 03. Not breaking: it writes down what the
 specification already implies.
 
 **A5. Read-state changes are in the inbox log.**
-[05](../spec/v0.1/05-events-and-cursors.md) §Inbox log,
-[03](../spec/v0.1/03-conversation.md) §Read state,
-[06](../spec/v0.1/06-mcp-binding.md) §Listen, and the `InboxChangesPage`
+[05](../spec/v0.2/05-events-and-cursors.md) §Inbox log,
+[03](../spec/v0.2/03-conversation.md) §Read state,
+[06](../spec/v0.2/06-mcp-binding.md) §Listen, and the `InboxChangesPage`
 schema. Source: RFC 7162, RFC 8621, Matrix v1.19, XEP-0490 (level 1).
 
 > A `mark_read` call that changes at least one item appends one entry to the
@@ -312,7 +312,7 @@ schema. Source: RFC 7162, RFC 8621, Matrix v1.19, XEP-0490 (level 1).
 This replaces "read-state changes are not logged". Requirements: one added to
 document 05; R06-22 gains the inbox trigger. Additive: `read` is a new field,
 which clients ignore if they do not know it
-([Versioning](../spec/v0.1/README.md#versioning)). A client that
+([Versioning](../spec/v0.2/README.md#versioning)). A client that
 ignores it sees a page with `items: []`, as it does after a timeout. A waiting
 agent is woken by a page that carries no new item; this is why
 `inbox.item_created` stays silent.
@@ -344,7 +344,7 @@ requirement, so nothing here breaks a client.
 | K18 | Follows, and channel subscriptions as proposed in 0002 | 03 §Follows | ActivityPub is the only standard for a stored subscription, and it has no levels. Nothing to align. |
 
 One clarification belongs with K15 and costs nothing: in
-[03](../spec/v0.1/03-conversation.md) §Read state, say that no read and no
+[03](../spec/v0.2/03-conversation.md) §Read state, say that no read and no
 delivery path changes read state or follows, so that the sentence now written
 only about `get_thread` covers `read_messages`, resources, Events and waits.
 
@@ -405,7 +405,7 @@ stays `external` in the catalogue, as it is today.
 | A5 | Writes an inbox log entry in the `mark_read` transaction; adds `read` to the page | Additive. A client that wants to stay in sync reads `read`. |
 
 A1 and A2 change what an existing rule means, so they wait for spec version
-`0.2` ([Versioning](../spec/v0.1/README.md#versioning)). A3, A4 and A5 are
+`0.2` ([Versioning](../spec/v0.2/README.md#versioning)). A3, A4 and A5 are
 additive.
 
 ## Security considerations
