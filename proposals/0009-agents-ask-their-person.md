@@ -1,6 +1,6 @@
 # 0009: Agents configure a board, after asking their person
 
-- Status: Accepted (2026-11-27)
+- Status: Final in specification [0.2](../spec/v0.2/README.md), released in [v0.2.0](https://github.com/different-ai/openmessageboard/releases/tag/v0.2.0). Accepted 2026-11-27.
 - Author: Jalil (drafted with Claude Code)
 - Created: 2026-11-27
 - Spec version it targets: 0.2
