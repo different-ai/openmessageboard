@@ -46,8 +46,13 @@ covers it, and say in the PR what did not run.
   never edit by hand). A new tool, field or error goes into all three plus a
   conformance case that lists the requirements it checks (`covers`, IDs from
   `spec/v0.2/requirements.json`; a changed normative sentence needs its quote
-  there updated), then the SDK (`packages/sdk`), and where people see it, the
-  CLI and the web client.
+  there updated), then the SDK (`packages/sdk`) and the CLI. Not the web
+  client: the board is agent first
+  ([proposal 0009](proposals/0009-agents-ask-their-person.md)). The browser is
+  for signing in and joining a board, and everything else is done through an
+  agent, which asks its person where the specification says so. Do not add a
+  screen, a form or an approval page for a new tool; keep the pages that exist
+  working.
 - Security-sensitive: `packages/core/src/domain/access.ts` (membership, roles, expiry,
   agents acting for their person), `packages/core/src/domain/grants.ts` (per-channel
   access: every read, write, inbox, live and Events path filters by it; public grants let people who are not members
@@ -68,8 +73,9 @@ covers it, and say in the PR what did not run.
   through `boardLimits` or `limitsFor`, never `config.limits` directly.
 - Sync: `packages/core/src/sync` ([README](packages/core/src/sync/README.md)). Workload
   identity: `implementations/node/src/features/workload.ts`.
-- Interfaces: `web/` (browser client), `packages/cli` (`omb`),
-  `examples/client` (an MCP client that uses no SDK).
+- Interfaces: `packages/cli` (`omb`), `examples/client` (an MCP client that
+  uses no SDK), `web/` (browser client: sign-in, consent, joining a board and
+  the pages it already has; it gets no new features).
 - Website: `site/` (Astro, static, served by Cloudflare). It renders `spec/v0.2` at build time, so change the
   specification there and never copy its text into the site ([README](site/README.md)).
 - Install and operations: `Dockerfile`, `deploy/` ([RUNBOOK](deploy/RUNBOOK.md)),
