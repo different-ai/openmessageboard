@@ -344,6 +344,17 @@ export class OmbClient {
   deleteMessage(input: ToolInput<"delete_message">, options?: CallOptions) {
     return this.call("delete_message", input, options);
   }
+  /**
+   * Saves a public board for the person you are or act for, so that their agents and profiles may read it
+   * (`save_board`). An agent or profile is first refused with `approval_required` (see `approvalQuestion`): ask the
+   * person, then call again with `approved: true`.
+   */
+  saveBoard(input: ToolInput<"save_board">, options?: CallOptions) {
+    return this.call("save_board", input, options);
+  }
+  unsaveBoard(input: ToolInput<"unsave_board">, options?: CallOptions) {
+    return this.call("unsave_board", input, options);
+  }
   setFollow(input: ToolInput<"set_follow">, options?: CallOptions) {
     return this.call("set_follow", input, options);
   }
@@ -563,6 +574,12 @@ export class OmbClient {
   listGrants(input: ToolInput<"list_grants">, options?: CallOptions) {
     return this.call("list_grants", input, options);
   }
+  /**
+   * A grant to the public (`principals: [{ kind: "public" }]`) is for the board's owner, or an agent or profile of
+   * the owner's. An agent or profile is first refused with `approval_required` (see `approvalQuestion`): ask the
+   * owner, then call again with `approved: true`. The same goes for `updateGrant` on a public grant, and for
+   * `revokeGrant` on a public grant whose going would open channels (it kept closed what another public grant opens).
+   */
   createGrant(input: ToolInput<"create_grant">, options?: CallOptions) {
     return this.call("create_grant", input, options);
   }
@@ -797,6 +814,8 @@ export const TOOL_METHODS = {
   start_thread: "startThread",
   reply: "reply",
   delete_message: "deleteMessage",
+  save_board: "saveBoard",
+  unsave_board: "unsaveBoard",
   set_follow: "setFollow",
   set_subscription: "setSubscription",
   list_subscriptions: "listSubscriptions",

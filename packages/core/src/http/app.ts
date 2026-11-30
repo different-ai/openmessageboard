@@ -15,17 +15,23 @@ import { isEventStreamRequest, serveEventStream } from "../mcp/event-stream.js";
 import { registerApiRoutes } from "./api.js";
 import { registerChannelRoutes } from "./channels.js";
 import { registerOAuthConsentRoutes } from "./consent.js";
+import { registerSignInRoutes } from "./signin.js";
+import type { Mailer } from "../auth/mailer.js";
 import { clientMetadataDocument } from "../auth/oidc.js";
-import type { AppEnv, RouteModule } from "./util.js";
+import { z } from "zod";
+import type { AppEnv, ExtensionModule, RouteModule } from "./util.js";
 export { WEB_CSP, isServerPath } from "./paths.js";
 
 export interface AppOptions {
   /** Registers the browser client's routes (static files and the HTML shell). Runtimes serve it their own way. */
   web?: (app: Hono<AppEnv>) => void;
   auth: Auth;
+  /** Delivers sign-in email. */
+  mailer: Mailer;
   resolver: Resolver;
   events: EventSubscriptions;
   modules?: { name: Profile; register: RouteModule }[];
+  extensions?: ExtensionModule[];
   oidcAvailable?: boolean;
 }
 
@@ -40,8 +46,11 @@ export function createApp(ctx: AppContext, opts: AppOptions) {
     "tasks",
     "automation",
     ...(ctx.config.allowImport ? (["import"] as Profile[]) : []),
+    ...(ctx.config.publicAccess ? (["public"] as Profile[]) : []),
     ...(opts.modules ?? []).map((m) => m.name),
   ];
+  const extensions = opts.extensions ?? [];
+  const extensionTools = extensions.flatMap((e) => e.tools?.(z) ?? []);
   const serverInfo = (): ServerInfo => ({
     spec_version: SPEC_VERSION,
     implementation: { name: `openmessageboard-${ctx.platform.name}`, version: ctx.config.version },
@@ -61,6 +70,7 @@ export function createApp(ctx: AppContext, opts: AppOptions) {
         ? { issuer: ctx.config.oidc.issuer, name: ctx.config.oidc.name, available: opts.oidcAvailable === true, sign_up_url: ctx.config.oidc.signUpUrl }
         : null,
     },
+    ...(extensions.length ? { extensions: Object.fromEntries(extensions.map((e) => [e.id, e.info])) } : {}),
   });
 
   app.onError((err, c) => {
@@ -164,13 +174,15 @@ export function createApp(ctx: AppContext, opts: AppOptions) {
   // Better Auth (email sign-in, OAuth authorization server)
   app.on(["GET", "POST"], "/api/auth/*", (c) => opts.auth.handler(c.req.raw));
 
+  registerSignInRoutes(app, ctx, opts.auth, opts.mailer);
   registerOAuthConsentRoutes(app, ctx, opts.auth);
   registerApiRoutes(app, ctx, serverInfo);
   registerChannelRoutes(app, ctx);
   for (const m of opts.modules ?? []) m.register(app, ctx);
+  for (const e of extensions) e.register(app, ctx);
 
   // MCP (Streamable HTTP). subscriptions/listen and events/stream are served here with per-principal authorization.
-  const mcp = createMcpHandler(({ era }) => createMcpServer({ ctx, serverInfo, events: opts.events }, era), {
+  const mcp = createMcpHandler(({ era }) => createMcpServer({ ctx, serverInfo, events: opts.events, extensionTools }, era), {
     onerror: (e) => {
       if (!/Rejected inbound request|refused/i.test(e.message)) console.error("mcp:", e.message);
     },
