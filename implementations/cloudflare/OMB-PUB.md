@@ -112,7 +112,7 @@ printf '{"OMB_SECRET":"%s","OMB_TEST_ADMIN_TOKEN":"%s"}\n' "$(openssl rand -hex 
 (cd "$STAGE_BUILD" && cf deploy --prebuilt --mode staging --no-provision --secrets-file "$CHECK/staging-secrets.json")
 rm "$CHECK/staging-secrets.json"
 curl -fsS "$STAGING/healthz"
-printf 'header = "authorization: Bearer %s"\n' "$TOKEN" | curl -fsS -K - -X POST "$STAGING/x/test/identities" -o "$CHECK/identities.json"
+printf 'header = "authorization: Bearer %s"\n' "$TOKEN" | curl -fsS -K - --data '' "$STAGING/x/test/identities" -o "$CHECK/identities.json"
 unset TOKEN
 corepack pnpm --filter @openmessageboard/conformance start --url "$STAGING" \
   --identities "$CHECK/identities.json" --json-out "$CHECK/report.json"
@@ -170,10 +170,18 @@ deleted.
 
 ## Operating notes
 
-- Logs: `npx wrangler tail --env production`. A refused sign-in email logs
+- Logs: `cf observability tail --worker omb-pub`. A refused sign-in email logs
   `[mail] Email Service refused a message: <code>` without the address or code.
 - Data lives in one Durable Object's SQLite, with point-in-time recovery for 30
   days. There is no export to another store yet.
-- Not verified from this repository: a real deploy, the custom-domain handover,
-  and delivery of a code to a real mailbox. The config is checked with
-  `wrangler deploy --dry-run` for both environments.
+- On 2026-11-30 the [0.2.0 candidate](https://github.com/different-ai/openmessageboard/releases/tag/v0.2.0-rc.1)
+  ran on Cloudflare. Staging reported 105 passes, 8 failures that required deliveries to the runner’s loopback
+  receiver, and 8 skips. The [signed release image](https://github.com/different-ai/openmessageboard/actions/runs/46522243111)
+  passed all eight of those callback cases. The staging Worker and its test identities were deleted.
+- The site Worker version `08333b70-6349-49e9-8c35-947119909a2c` serves the specification and schema index
+  at version 0.2. The old specification address returned a 301 to the 0.2 address.
+- The board Worker version `f8060dd1-11c3-4a8e-8ab8-6e1154e81f0b` took over `omb.pub`.
+  Health, discovery and OAuth resource metadata returned 200. Discovery reported implementation
+  `openmessageboard-cloudflare` version `0.2.0` and specification `0.2`. The production identity-mint
+  endpoint returned 404.
+- The live mailbox, MCP consent, two-person invite and authenticated CLI journey are awaiting human acceptance.
