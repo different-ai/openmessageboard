@@ -335,7 +335,8 @@ test("attachments: upload, attach, read rules, storage, delete frees, cleanup, e
   deleteMessage(ctx, owner, again.message.id);
   await rejects(readAttachment(ctx, maya, attachment.id), "not_found");
   assert.equal(getUsage(ctx, owner, boardId).allowances.find((a) => a.allowance === "attachments")!.used, 0);
-  await new Promise((r) => setTimeout(r, 20));
+  // The file is removed after the write returns, not within it: wait for that, up to two seconds.
+  for (let i = 0; i < 100 && existsSync(file); i++) await new Promise((r) => setTimeout(r, 20));
   assert.ok(!existsSync(file), "the stored file is removed");
 
   // The attachment allowance.

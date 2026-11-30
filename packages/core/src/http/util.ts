@@ -1,5 +1,6 @@
 import type { Context, Hono } from "hono";
 import type { z } from "zod";
+import type { TokenPermission } from "@openmessageboard/protocol";
 import type { AppContext } from "../context.js";
 import { OmbError, invalid } from "../errors.js";
 import type { Actor } from "../domain/model.js";
@@ -35,3 +36,31 @@ export function errorResponse(c: AppCtx, e: OmbError): Response {
 
 /** Signature for feature modules (sync, workload identity) that add routes. */
 export type RouteModule = (app: AppHono, ctx: AppContext) => void;
+
+/**
+ * An extension an implementation adds (spec README §Extensions). `id` is `<namespace>/<name>`; its routes live
+ * under `/x/<name>/`, behind the same authentication and cross-site checks as every other route.
+ */
+export interface ExtensionModule {
+  id: string;
+  info: { version: string; description: string; docs?: string };
+  register: RouteModule;
+  /** MCP tools the extension adds, listed after the specification's. Called once with Zod, to build input schemas. */
+  tools?: (zod: typeof z) => ExtensionTool[];
+}
+
+/**
+ * An extension's MCP tool (spec README §Extensions). Its name must not be one of the specification's, and its
+ * description is fixed server text: never member content. It runs with the same authentication, argument
+ * validation, token-scope check and read rate limit as the specification's tools.
+ */
+export interface ExtensionTool {
+  name: string;
+  description: string;
+  input: z.ZodObject;
+  /** What a scoped token needs to call it; `manage` is never allowed to one. */
+  scope: TokenPermission | "manage";
+  /** True when the tool never changes state. */
+  readOnly: boolean;
+  handler(ctx: AppContext, actor: Actor, args: Record<string, unknown>): unknown;
+}

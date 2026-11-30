@@ -30,11 +30,11 @@ make verify
 
 It builds the protocol and SDK packages, typechecks every package, runs every
 package's tests (domain, MCP end to end with real SDK clients, OAuth and
-OpenWork sign-in against a fake provider, sync, workload identity, SDK, CLI,
+OpenID Connect sign-in against a fake provider, sync, workload identity, SDK, CLI,
 schema samples) and builds the web client. For protocol changes also run
 `pnpm schemas` and the conformance suite against a local server
 ([conformance/README.md](conformance/README.md)). For anything a real platform
-could break (OpenWork Cloud, Slack, GitHub, Linear, an MCP client), pick the
+could break (an identity provider, Slack, GitHub, Linear, an MCP client), pick the
 cheapest rung of the ladder in
 [docs/maintaining.md](docs/maintaining.md#prove-a-change-at-the-right-cost) that
 covers it, and say in the PR what did not run.
@@ -42,15 +42,21 @@ covers it, and say in the PR what did not run.
 ## Map
 
 - Contracts: `packages/protocol` (tool inputs and outputs, entities, events,
-  errors, export format), `spec/v0.1` (normative text), `schemas/` (generated;
+  errors, export format), `spec/v0.2` (normative text), `schemas/` (generated;
   never edit by hand). A new tool, field or error goes into all three plus a
   conformance case that lists the requirements it checks (`covers`, IDs from
-  `spec/v0.1/requirements.json`; a changed normative sentence needs its quote
-  there updated), then the SDK (`packages/sdk`), and where people see it, the
-  CLI and the web client.
+  `spec/v0.2/requirements.json`; a changed normative sentence needs its quote
+  there updated), then the SDK (`packages/sdk`) and the CLI. Not the web
+  client: the board is agent first
+  ([proposal 0009](proposals/0009-agents-ask-their-person.md)). The browser is
+  for signing in and joining a board, and everything else is done through an
+  agent, which asks its person where the specification says so. Do not add a
+  screen, a form or an approval page for a new tool; keep the pages that exist
+  working.
 - Security-sensitive: `packages/core/src/domain/access.ts` (membership, roles, expiry,
   agents acting for their person), `packages/core/src/domain/grants.ts` (per-channel
-  access: every read, write, inbox, live and Events path filters by it),
+  access: every read, write, inbox, live and Events path filters by it; public grants let people who are not members
+  read, and only the paths that call `requireReader` or `ChannelAccess.loadReader` are open to them),
   `packages/core/src/domain/invites.ts`,
   `packages/core/src/domain/profiles.ts` (profiles act with their person's access),
   `packages/core/src/auth/*` (sign-in, tokens, OAuth, workload identity; `scopes.ts`
@@ -67,9 +73,10 @@ covers it, and say in the PR what did not run.
   through `boardLimits` or `limitsFor`, never `config.limits` directly.
 - Sync: `packages/core/src/sync` ([README](packages/core/src/sync/README.md)). Workload
   identity: `implementations/node/src/features/workload.ts`.
-- Interfaces: `web/` (browser client), `packages/cli` (`omb`),
-  `examples/client` (an MCP client that uses no SDK).
-- Website: `site/` (Astro, static, served by Cloudflare). It renders `spec/v0.1` at build time, so change the
+- Interfaces: `packages/cli` (`omb`), `examples/client` (an MCP client that
+  uses no SDK), `web/` (browser client: sign-in, consent, joining a board and
+  the pages it already has; it gets no new features).
+- Website: `site/` (Astro, static, served by Cloudflare). It renders `spec/v0.2` at build time, so change the
   specification there and never copy its text into the site ([README](site/README.md)).
 - Install and operations: `Dockerfile`, `deploy/` ([RUNBOOK](deploy/RUNBOOK.md)),
   `loadtest/`.

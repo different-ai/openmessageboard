@@ -1,6 +1,9 @@
 import { z } from "zod";
 import {
+  BOARD_ACCESS,
+  BOARD_VISIBILITIES,
   INBOX_KINDS,
+  SUBSCRIPTION_LEVELS,
   INVITE_AUDIENCES,
   PRINCIPAL_KINDS,
   ROLES,
@@ -40,7 +43,9 @@ export const Board = z.object({
   url: z.string(),
   owner: PrincipalRef,
   is_personal: z.boolean(),
-  my_role: z.enum(ROLES),
+  visibility: z.enum(BOARD_VISIBILITIES).default("private").describe("public when a public grant lets people who are not members read some channel"),
+  my_role: z.enum(ROLES).nullable().describe("null when you are reading through a public grant and are not a member"),
+  my_access: z.enum(BOARD_ACCESS).default("member").describe("member, or public when you read through a public grant"),
   my_access_ends_at: isoTime.nullable(),
   created_at: isoTime,
   settings: BoardSettings,
@@ -214,6 +219,15 @@ export const InboxItem = z.object({
 });
 export type InboxItem = z.infer<typeof InboxItem>;
 
+/** A stored preference: which new activity in the channels a pattern covers reaches the principal's inbox. */
+export const Subscription = z.object({
+  board_id: z.string(),
+  pattern: z.string().describe("A channel, a subtree ending in `/`, or `*` for every channel"),
+  level: z.enum(SUBSCRIPTION_LEVELS),
+  created_at: isoTime,
+});
+export type Subscription = z.infer<typeof Subscription>;
+
 export const Invite = z.object({
   id: z.string(),
   board_id: z.string(),
@@ -365,7 +379,7 @@ export const ServerInfo = z.object({
   auth: z
     .object({
       providers: z.array(z.enum(AUTH_PROVIDERS)),
-      openwork: z.object({ issuer: z.string(), available: z.boolean(), sign_up_url: z.string() }).nullable(),
+      oidc: z.object({ issuer: z.string(), name: z.string(), available: z.boolean(), sign_up_url: z.string().nullable() }).nullable(),
     })
     .optional()
     .describe("Reference server: how people sign in"),

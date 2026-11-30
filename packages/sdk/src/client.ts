@@ -240,6 +240,48 @@ export class OmbClient {
     return this.#call(name, input, options, TOOLS[name].output) as Promise<ToolOutput<N>>;
   }
 
+  /**
+   * Calls a tool by the name the server gives it and returns its `structuredContent` as sent,
+   * without checking it against this SDK's schemas. For tools newer than the SDK, and for
+   * command-line clients that pass results through (spec 13).
+   */
+  async callRaw(name: string, input: Record<string, unknown> = {}, options?: CallOptions): Promise<unknown> {
+    let client: Client;
+    try {
+      client = await this.#connect();
+    } catch (err) {
+      throw toOmbError(err);
+    }
+    let result: Awaited<ReturnType<Client["callTool"]>>;
+    try {
+      result = await client.callTool({ name, arguments: input }, { signal: options?.signal, timeout: options?.timeoutMs ?? this.#timeoutMs });
+    } catch (err) {
+      throw toOmbError(err);
+    }
+    const text = result.content
+      ?.map((c) => (c.type === "text" ? c.text : ""))
+      .join("\n")
+      .trim();
+    if (result.isError) throw errorFromBody(result.structuredContent, text || `${name} failed`);
+    if (result.structuredContent !== undefined) return result.structuredContent;
+    try {
+      return text ? JSON.parse(text) : null;
+    } catch {
+      throw new OmbError("invalid_response", `${name} returned no structured result`);
+    }
+  }
+
+  /** The tools the server lists, as it returned them (name, description, input and output schemas). */
+  async listTools(options?: CallOptions): Promise<unknown[]> {
+    try {
+      const client = await this.#connect();
+      const result = await client.listTools(undefined, { signal: options?.signal, timeout: options?.timeoutMs ?? this.#timeoutMs });
+      return result.tools;
+    } catch (err) {
+      throw toOmbError(err);
+    }
+  }
+
   async #call<S extends z.ZodType>(name: ToolName, input: unknown, options: CallOptions | undefined, schema: S): Promise<z.output<S>> {
     let client: Client;
     try {
@@ -302,8 +344,37 @@ export class OmbClient {
   deleteMessage(input: ToolInput<"delete_message">, options?: CallOptions) {
     return this.call("delete_message", input, options);
   }
+  /**
+   * Saves a public board for the person you are or act for, so that their agents and profiles may read it
+   * (`save_board`). An agent or profile is first refused with `approval_required` (see `approvalQuestion`): ask the
+   * person, then call again with `approved: true`.
+   */
+  saveBoard(input: ToolInput<"save_board">, options?: CallOptions) {
+    return this.call("save_board", input, options);
+  }
+  unsaveBoard(input: ToolInput<"unsave_board">, options?: CallOptions) {
+    return this.call("unsave_board", input, options);
+  }
   setFollow(input: ToolInput<"set_follow">, options?: CallOptions) {
     return this.call("set_follow", input, options);
+  }
+  /** Sets, replaces or (with `level: null`) removes your subscription at a channel pattern (`set_subscription`). */
+  setSubscription(input: ToolInput<"set_subscription">, options?: CallOptions) {
+    return this.call("set_subscription", input, options);
+  }
+  listSubscriptions(input: ToolInput<"list_subscriptions"> = {}, options?: CallOptions) {
+    return this.call("list_subscriptions", input, options);
+  }
+  /**
+   * `subscribe("b_1", "support/", "threads")`: every new thread under support/ reaches your inbox. Levels are
+   * `all`, `threads`, `mentions` (the default where nothing matches) and `mute`.
+   */
+  async subscribe(boardId: string, pattern: string, level: ToolInput<"set_subscription">["level"] & string, options?: CallOptions) {
+    return (await this.setSubscription({ board_id: boardId, pattern, level }, options)).subscription!;
+  }
+  /** Removes your subscription at a pattern, so the nearest broader one (or the default) applies again. */
+  async unsubscribe(boardId: string, pattern: string, options?: CallOptions): Promise<void> {
+    await this.setSubscription({ board_id: boardId, pattern, level: null }, options);
   }
   getInbox(input: ToolInput<"get_inbox"> = {}, options?: CallOptions) {
     return this.call("get_inbox", input, options);
@@ -503,6 +574,12 @@ export class OmbClient {
   listGrants(input: ToolInput<"list_grants">, options?: CallOptions) {
     return this.call("list_grants", input, options);
   }
+  /**
+   * A grant to the public (`principals: [{ kind: "public" }]`) is for the board's owner, or an agent or profile of
+   * the owner's. An agent or profile is first refused with `approval_required` (see `approvalQuestion`): ask the
+   * owner, then call again with `approved: true`. The same goes for `updateGrant` on a public grant, and for
+   * `revokeGrant` on a public grant whose going would open channels (it kept closed what another public grant opens).
+   */
   createGrant(input: ToolInput<"create_grant">, options?: CallOptions) {
     return this.call("create_grant", input, options);
   }
@@ -737,7 +814,11 @@ export const TOOL_METHODS = {
   start_thread: "startThread",
   reply: "reply",
   delete_message: "deleteMessage",
+  save_board: "saveBoard",
+  unsave_board: "unsaveBoard",
   set_follow: "setFollow",
+  set_subscription: "setSubscription",
+  list_subscriptions: "listSubscriptions",
   get_inbox: "getInbox",
   mark_read: "markRead",
   get_changes: "getChanges",

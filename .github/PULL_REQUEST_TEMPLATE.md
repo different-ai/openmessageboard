@@ -11,12 +11,12 @@ Scope:
 
 ## How was it tested?
 
-<!-- Commands you ran and what they showed. Say what was not verified (real OpenWork sign-in, live Slack/GitHub/Linear, a hosted deployment). -->
+<!-- Commands you ran and what they showed. Say what was not verified (sign-in with a real identity provider, live Slack/GitHub/Linear, a hosted deployment). -->
 
 ## Checklist
 
 - [ ] `make verify` passes
 - [ ] Commits are signed off (`git commit -s`)
-- [ ] Protocol changes are reflected in `spec/v0.1`, the generated schemas (`pnpm schemas`) and the conformance suite
-- [ ] New or changed requirements are in `spec/v0.1/requirements.json`, and each is covered by a case or says why not
+- [ ] Protocol changes are reflected in `spec/v0.2`, the generated schemas (`pnpm schemas`) and the conformance suite
+- [ ] New or changed requirements are in `spec/v0.2/requirements.json`, and each is covered by a case or says why not
 - [ ] User-visible behaviour is documented

@@ -8,22 +8,22 @@ import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/cli
 import { loadConfig } from "../src/config.ts";
 import { startServer, type Running } from "../src/main.ts";
 import { freePort } from "./helpers.ts";
-import { startFakeOpenWork, type FakeOpenWork } from "./fake-openwork.ts";
+import { startFakeOidc, type FakeOidc } from "./fake-oidc.ts";
 
 let running: Running;
 let base: string;
-let openwork: FakeOpenWork;
+let idp: FakeOidc;
 
 before(async () => {
-  openwork = await startFakeOpenWork();
+  idp = await startFakeOidc();
   const port = await freePort();
   const config = loadConfig({
     OMB_DATA_DIR: mkdtempSync(join(tmpdir(), "omb-oauth-")),
     OMB_PORT: String(port),
     OMB_HOST: "127.0.0.1",
     OMB_TEST_MODE: "1",
-    OMB_AUTH_PROVIDERS: "openwork,email",
-    OMB_OPENWORK_ISSUER: openwork.issuer,
+    OMB_AUTH_PROVIDERS: "oidc,email",
+    OMB_OIDC_ISSUER: idp.issuer,
     OMB_PUBLIC_URL: `http://127.0.0.1:${port}`,
   });
   running = await startServer(config, { features: {} });
@@ -31,7 +31,7 @@ before(async () => {
 });
 after(async () => {
   await running.stop();
-  await openwork.close();
+  await idp.close();
 });
 
 class Jar {
@@ -49,10 +49,10 @@ class Jar {
 }
 
 async function signIn(jar: Jar, email: string) {
-  const send = await fetch(`${base}/api/auth/email-otp/send-verification-otp`, {
+  const send = await fetch(`${base}/api/sign-in/start`, {
     method: "POST",
     headers: { "content-type": "application/json", origin: base },
-    body: JSON.stringify({ email, type: "sign-in" }),
+    body: JSON.stringify({ email }),
   });
   assert.equal(send.status, 200, await send.clone().text());
   const outbox = (await (await fetch(`${base}/api/test/outbox?email=${encodeURIComponent(email)}`)).json()) as { messages: { code: string }[] };
@@ -60,6 +60,20 @@ async function signIn(jar: Jar, email: string) {
   const res = await fetch(`${base}/api/auth/sign-in/email-otp`, { method: "POST", headers: { "content-type": "application/json", origin: base }, body: JSON.stringify({ email, otp }) });
   assert.equal(res.status, 200, await res.clone().text());
   jar.take(res);
+}
+
+/** Signs in by the emailed link, confirmed from another device (no cookies), as someone reading mail on a phone. */
+async function signInByLink(jar: Jar, email: string) {
+  const post = (path: string, body: unknown, cookie = "") => fetch(`${base}${path}`, { method: "POST", headers: { "content-type": "application/json", origin: base, cookie }, body: JSON.stringify(body) });
+  const started = await post("/api/sign-in/start", { email });
+  assert.equal(started.status, 200, await started.clone().text());
+  jar.take(started);
+  const outbox = (await (await fetch(`${base}/api/test/outbox?email=${encodeURIComponent(email)}`)).json()) as { messages: { link: string }[] };
+  const confirmed = await post("/api/sign-in/link/confirm", { token: new URL(outbox.messages[0]!.link).hash.slice(1) });
+  assert.equal(confirmed.status, 200, await confirmed.clone().text());
+  const claimed = await post("/api/sign-in/claim", {}, jar.header());
+  assert.deepEqual(await claimed.clone().json(), { status: "signed_in" });
+  jar.take(claimed);
 }
 
 test("email sign-in gives a browser session for the web API", async () => {
@@ -158,7 +172,8 @@ test("MCP client OAuth: consent as a profile gives the person's access, shown vi
   });
   const { client_id } = (await reg.json()) as { client_id: string };
   const jar = new Jar();
-  await signIn(jar, "lin@example.test");
+  // The emailed link, opened on another device: the authorization continues in the browser that started.
+  await signInByLink(jar, "lin@example.test");
   const verifier = randomBytes(32).toString("base64url");
   const authorize = new URL(`${base}/api/auth/oauth2/authorize`);
   for (const [k, v] of Object.entries({
@@ -203,33 +218,33 @@ test("MCP client OAuth: consent as a profile gives the person's access, shown vi
   assert.deepEqual(info.profiles, ["codex"], "the consent page offers profiles the person already has");
 });
 
-test("Sign in with OpenWork Cloud: round trip, account created, OpenWork plan limits", async () => {
+test("Sign in with an OpenID Connect provider: round trip, account created, plus plan limits", async () => {
   const info = (await (await fetch(`${base}/.well-known/openmessageboard`)).json()) as {
-    auth: { providers: string[]; openwork: { available: boolean } };
+    auth: { providers: string[]; oidc: { available: boolean; name: string } };
     plans: { id: string; limits: { members_per_board: number } }[];
   };
-  assert.deepEqual(info.auth.providers, ["openwork", "email"]);
-  assert.equal(info.auth.openwork.available, true);
-  const doc = (await (await fetch(`${base}/oauth/openwork-client.json`)).json()) as { client_id: string; redirect_uris: string[]; token_endpoint_auth_method: string };
-  assert.equal(doc.client_id, `${base}/oauth/openwork-client.json`);
-  assert.deepEqual(doc.redirect_uris, [`${base}/api/auth/callback/openwork`]);
+  assert.deepEqual(info.auth.providers, ["oidc", "email"]);
+  assert.equal(info.auth.oidc.available, true);
+  const doc = (await (await fetch(`${base}/oauth/oidc-client.json`)).json()) as { client_id: string; redirect_uris: string[]; token_endpoint_auth_method: string };
+  assert.equal(doc.client_id, `${base}/oauth/oidc-client.json`);
+  assert.deepEqual(doc.redirect_uris, [`${base}/api/auth/callback/oidc`]);
   assert.equal(doc.token_endpoint_auth_method, "none");
-  assert.equal(openwork.registrations, 1, "a local http server registers itself once");
+  assert.equal(idp.registrations, 1, "a local http server registers itself once");
 
   const jar = new Jar();
   const start = await fetch(`${base}/api/auth/sign-in/social`, {
     method: "POST",
     headers: { "content-type": "application/json", origin: base },
-    body: JSON.stringify({ provider: "openwork", callbackURL: "/" }),
+    body: JSON.stringify({ provider: "oidc", callbackURL: "/" }),
   });
   assert.equal(start.status, 200, await start.clone().text());
   jar.take(start);
   const { url } = (await start.json()) as { url: string };
-  assert.ok(url.startsWith(openwork.issuer), url);
+  assert.ok(url.startsWith(idp.issuer), url);
   assert.match(url, /code_challenge=/);
   const authorize = await fetch(url, { redirect: "manual" });
   const callback = authorize.headers.get("location")!;
-  assert.ok(callback.startsWith(`${base}/api/auth/callback/openwork`), callback);
+  assert.ok(callback.startsWith(`${base}/api/auth/callback/oidc`), callback);
   const done = await fetch(callback, { headers: { cookie: jar.header() }, redirect: "manual" });
   assert.ok([302, 303].includes(done.status), `callback ${done.status} ${await done.clone().text()}`);
   jar.take(done);
@@ -239,8 +254,8 @@ test("Sign in with OpenWork Cloud: round trip, account created, OpenWork plan li
     principal: { email: string; plan: string; limits: { members_per_board: number } };
   };
   assert.equal(me.principal.email, "grace@example.test");
-  assert.equal(me.principal.plan, "openwork");
-  assert.equal(me.principal.limits.members_per_board, info.plans.find((p) => p.id === "openwork")!.limits.members_per_board);
+  assert.equal(me.principal.plan, "plus");
+  assert.equal(me.principal.limits.members_per_board, info.plans.find((p) => p.id === "plus")!.limits.members_per_board);
 
   // An email-only account stays on the base plan.
   const emailJar = new Jar();

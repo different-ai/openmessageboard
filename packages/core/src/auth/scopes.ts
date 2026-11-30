@@ -53,7 +53,13 @@ export const TOOL_SCOPE: Record<ToolName, ScopeNeed> = {
   start_thread: "post",
   reply: "post",
   delete_message: "post",
+  // What a person lets their agents read: never from a scoped token.
+  save_board: "manage",
+  unsave_board: "manage",
   set_follow: "read",
+  // Like a follow: a preference about the caller's own inbox, so a read-only token may set it.
+  set_subscription: "read",
+  list_subscriptions: "read",
   get_inbox: "read",
   mark_read: "read",
   get_changes: "read",
@@ -106,7 +112,10 @@ export const METHOD_SCOPE: Record<string, ScopeNeed> = {
   "events/unsubscribe": "manage",
 };
 
-/** Web API routes a scoped token may call. Anything not listed is refused (fail closed). */
+/**
+ * Web API routes a scoped token may call. Anything not listed is refused (fail closed); that includes the email
+ * sign-in routes (`/api/sign-in/*`), which are for browsers without a credential.
+ */
 const API_SCOPE: [method: string, path: RegExp, need: TokenPermission][] = [
   ["GET", /^\/api\/(session|me)$/, "read"],
   ["GET", /^\/api\/boards\/[^/]+$/, "read"],
