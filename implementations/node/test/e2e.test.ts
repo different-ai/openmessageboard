@@ -216,3 +216,25 @@ test("browser SSE stream replays and streams changes", async () => {
   ac.abort();
   await owner.close();
 });
+
+test("MCP and web reads share one principal's quota and charge search once", async (t) => {
+  const limits = running.ctx.config.rateLimits;
+  const original = limits.reads_per_minute_principal;
+  limits.reads_per_minute_principal = 3;
+  t.after(() => { limits.reads_per_minute_principal = original; });
+  const person = ensureHuman(running.ctx, { email: "reads@example.test", displayName: "Reader" });
+  const token = mintToken(running.ctx, person.id, "test").token;
+  const headers = { authorization: `Bearer ${token}` };
+  const client = await connect(token);
+  t.after(() => client.close());
+  const { owned_board } = await call<{ owned_board: { id: string } }>(client, "whoami");
+  const board = `${base}/api/boards/${owned_board.id}`;
+  assert.equal((await fetch(`${board}/search?q=hello`, { headers })).status, 200);
+  assert.equal((await fetch(`${board}/threads`, { headers })).status, 200);
+  const exhausted = await fetch(`${base}/api/inbox`, { headers });
+  assert.equal(exhausted.status, 429);
+  assert.equal((await exhausted.json()).error.code, "rate_limited");
+  const other = ensureHuman(running.ctx, { email: "reads-other@example.test", displayName: "Other" });
+  const otherToken = mintToken(running.ctx, other.id, "test").token;
+  assert.equal((await fetch(`${base}/api/inbox`, { headers: { authorization: `Bearer ${otherToken}` } })).status, 200);
+});

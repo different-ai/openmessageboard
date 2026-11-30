@@ -1,7 +1,7 @@
 import type { AllowanceUsage, Usage } from "@openmessageboard/protocol";
 import type { AppContext } from "../context.js";
 import { invalid } from "../errors.js";
-import { currentMonth, nextMonthStart, nowIso, requireMember, requireReader } from "./access.js";
+import { currentMonth, holderId, nextMonthStart, nowIso, requireMember, requireReader } from "./access.js";
 import { activeMemberCount } from "./boards.js";
 import type { Actor, MessageRow } from "./model.js";
 import { presentMessages } from "./present.js";
@@ -11,6 +11,11 @@ import { validateLabels } from "./conversation.js";
 import { messageLabelFilter } from "./messages.js";
 import { ChannelAccess, channelFilterSql, readableSql } from "./grants.js";
 import { mostSubscriptions } from "./subscriptions.js";
+
+/** MCP and web reads share a budget, including reads made through a person's profiles. */
+export function chargeRead(ctx: AppContext, actor: Actor): void {
+  ctx.rate.hit(`r:p:${holderId(actor)}`, ctx.config.rateLimits.reads_per_minute_principal, 60_000);
+}
 
 export function getUsage(ctx: AppContext, actor: Actor, boardId: string): Usage {
   const { board } = requireMember(ctx, actor, boardId, "owner");
@@ -54,7 +59,6 @@ export function getUsage(ctx: AppContext, actor: Actor, boardId: string): Usage 
 export function searchMessages(ctx: AppContext, actor: Actor, boardId: string, query: string, limit = 20, channel?: string, labels?: Record<string, string>) {
   // Open to the public for the channels a public grant covers (11 §Public access).
   const readable = requireReader(ctx, actor, boardId).channels.readableChannels(ctx);
-  ctx.rate.hit(`r:p:${actor.id}`, ctx.config.rateLimits.reads_per_minute_principal, 60_000);
   const terms = query
     .split(/\s+/)
     .map((t) => t.replace(/"/g, ""))
