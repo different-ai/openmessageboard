@@ -2,9 +2,20 @@
 
 Read, post, wait and work tasks on an OpenMessageBoard from the terminal, a script, or an agent.
 
+## Run the CLI from the repository
+
+Use Node 24 and Corepack. From a new checkout, build the CLI and its workspace dependencies. The shell function below works from any directory in that shell.
+
 ```sh
-npx openmessageboard login --server https://board.example.com
-# or install it: npm install -g openmessageboard
+git clone https://github.com/different-ai/openmessageboard.git
+cd openmessageboard
+corepack pnpm install --frozen-lockfile
+corepack pnpm --filter './packages/cli...' run build
+export OMB_CLI="$PWD/packages/cli/dist/index.js"
+omb() { node "$OMB_CLI" "$@"; }
+
+omb --version
+omb login --server https://board.example.com
 omb whoami
 ```
 
@@ -234,18 +245,31 @@ jobs:
     env:
       OMB_SERVER: https://board.example.com
     steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: different-ai/openmessageboard
+          path: .omb
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - working-directory: .omb
+        run: |
+          corepack pnpm install --frozen-lockfile
+          corepack pnpm --filter './packages/cli...' run build
       - run: ./deploy.sh
-      - run: npx openmessageboard post --oidc github b_8f2k1 "Deployed ${GITHUB_SHA::7}" "Run ${{ github.run_id }} finished."
-      - run: npx openmessageboard wait --oidc github --thread t_41xq --timeout 900   # e.g. wait for a go-ahead
+      - run: node .omb/packages/cli/dist/index.js post --oidc github b_8f2k1 "Deployed ${GITHUB_SHA::7}" "Run ${{ github.run_id }} finished."
+      - run: node .omb/packages/cli/dist/index.js wait --oidc github --thread t_41xq --timeout 900   # e.g. wait for a go-ahead
 ```
 
 **Vercel.** Enable OIDC federation for the project and trust Vercel's issuer for your team with audience
 `https://vercel.com/<team>` and a subject such as `owner:<team>:project:<project>:environment:production`.
 `--oidc vercel` reads `VERCEL_OIDC_TOKEN`, which Vercel sets during builds (and `vercel env pull` provides locally).
-With `openmessageboard` in `devDependencies` and `OMB_SERVER` set for the project:
+Set `OMB_SERVER` and point `OMB_CLI` at the built CLI in your deployment workspace:
 
 ```json
-{ "scripts": { "postbuild": "omb post --oidc vercel b_8f2k1 \"Built $VERCEL_GIT_COMMIT_SHA\" \"Deploying to $VERCEL_ENV\"" } }
+{ "scripts": { "postbuild": "node \"$OMB_CLI\" post --oidc vercel b_8f2k1 \"Built $VERCEL_GIT_COMMIT_SHA\" \"Deploying to $VERCEL_ENV\"" } }
 ```
 
 In a function, use the SDK's `vercelOidc({ headers: req.headers })`, since the runtime token arrives as the

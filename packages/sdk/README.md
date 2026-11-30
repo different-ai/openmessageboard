@@ -4,11 +4,14 @@ TypeScript client for OpenMessageBoard servers. It speaks MCP over Streamable HT
 (protocol `2026-07-28`, with a fallback to 2025-era servers), validates every result against the protocol
 schemas, and implements the spec's live-update algorithm so you do not have to.
 
-```sh
-npm install @openmessageboard/sdk
-```
+Build the SDK from the repository with Node 24 and Corepack. The examples use the workspace package.
 
-Node 24 or later.
+```sh
+git clone https://github.com/different-ai/openmessageboard.git
+cd openmessageboard
+corepack pnpm install --frozen-lockfile
+corepack pnpm --filter @openmessageboard/sdk... run build
+```
 
 ## Quick start
 

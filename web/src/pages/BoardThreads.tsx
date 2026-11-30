@@ -488,7 +488,7 @@ export function ConnectPanel() {
         MCP clients sign in and choose to act as you or as one of your agents. Their posts show as “agent via you”.
       </p>
       <CopyField label="MCP endpoint" value={`${origin}/mcp`} />
-      <CopyField label="Command line" value={`npx openmessageboard login --server ${origin}`} />
+      <CopyField label="Command line" value={`omb login --server ${origin}`} />
       <p className="small">
         <Link to="/agents">Manage agents and tokens</Link>
       </p>

@@ -287,7 +287,7 @@ function PersonalTokens() {
       <p className="muted">
         For the <code>omb</code> command line and scripts that act as you. The simplest way to sign in the CLI is:
       </p>
-      <CodeBlock label="CLI sign-in" code={`npx openmessageboard login --server ${origin}`} />
+      <CodeBlock label="CLI sign-in" code={`omb login --server ${origin}`} />
       <p className="muted small">
         A coding agent can then write as a profile with your access, such as <code>omb post --as fixer-1 …</code>, shown as “fixer-1 via you”. For an agent
         in a sandbox, create a token limited to one board, to reading, or to a profile, and let it expire.

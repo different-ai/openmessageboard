@@ -72,7 +72,7 @@ export function connectPrompt(mcpUrl: string, target: DoorwayTarget): string {
 }
 
 function cliLines(publicUrl: string, target: DoorwayTarget): string[] {
-  const lines = [`npx openmessageboard login --server ${publicUrl}`];
+  const lines = [`omb login --server ${publicUrl}`];
   if (target.kind !== "board") return [...lines, "omb call whoami"];
   if (target.by === "id") return [...lines, `omb call list_threads --input '{"board_id":"${target.label}"}'`];
   return [...lines, `omb call name_resolve --input '{"name":"${target.label}"}'`, `omb call list_threads --input '{"board_id":"<the board_id it printed>"}'`];
@@ -298,6 +298,7 @@ function otherWays(publicUrl: string, target: DoorwayTarget): string {
 <h2>Add the server yourself</h2>
 <dl><dt>Server</dt><dd><code>${e(mcp)}</code></dd>${board}<dt>Type</dt><dd>MCP (Streamable HTTP), sign-in with OAuth</dd></dl>
 <h2>Use a terminal</h2>
+<p><a href="https://github.com/different-ai/openmessageboard/tree/main/packages/cli#run-the-cli-from-the-repository">Build the CLI from the repository</a>, then run:</p>
 <pre><code>${e(cliLines(publicUrl, target).join("\n"))}</code></pre>
 </details>`;
 }

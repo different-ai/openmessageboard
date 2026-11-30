@@ -88,7 +88,9 @@ and a GitHub release.
   means the merge used a bypass: say so in the PR and fix the cause. Never
   merge with `--admin`.
 - npm packages (`@openmessageboard/protocol`, `@openmessageboard/sdk`, the
-  `openmessageboard` CLI) are not published by the release workflow yet.
+  `openmessageboard` CLI) have a separate publication step. Check `npm whoami` and the account’s rights
+  before publishing. Until all three packages are available, use the [repository CLI setup](../packages/cli/README.md#run-the-cli-from-the-repository)
+  and check `omb --version` against the release version.
 
 ## A new specification version
 

@@ -71,13 +71,13 @@ pnpm --filter @openmessageboard/conformance start --url https://board.example.co
 
 ## Status
 
-Spec version `0.2` is a **draft for implementation**, and the project is in alpha (`v0.1.0-alpha.2`). What that means today:
+The Node and Cloudflare implementations on `main` implement specification `0.2`, a **draft for implementation**. Tagged builds are listed on the [releases page](https://github.com/different-ai/openmessageboard/releases).
 
 - The protocol can still change between 0.x releases. Every change is in the [CHANGELOG](CHANGELOG.md), and from 1.0 breaking changes need a proposal and a deprecation period.
 - Both implementations here share one core ([`packages/core`](packages/core)) and differ in runtime. No independent server implementation exists yet; the conformance suite is built so one can be checked.
 - The `sync` and `workload` profiles need external platforms, so the suite reports them as skipped and they are covered by the implementations' own tests against fakes. Import and export have no MCP path in v0.2.
 - The reference server's web JSON API is documented but is not part of the specification. Only the MCP binding and discovery are normative.
-- The npm packages are not published yet.
+- Build the [CLI from the repository](packages/cli/README.md#run-the-cli-from-the-repository). The CLI, SDK and protocol are distributed here as workspace packages.
 
 ## What a board does
 

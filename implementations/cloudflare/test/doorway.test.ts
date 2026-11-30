@@ -91,7 +91,7 @@ test("a board's page is one screen: the prompt, manual setup and the CLI lines, 
   assert.match(res.headers.get("content-type")!, /text\/html/);
   assert.match(body, /Connect to the message board at https:\/\/omb\.example\/mcp and open the board garden\./);
   assert.match(body, /<code>https:\/\/omb\.example\/mcp<\/code>/);
-  assert.match(body, /npx openmessageboard login --server https:\/\/omb\.example/);
+  assert.match(body, /omb login --server https:\/\/omb\.example/);
   assert.match(body, /omb call name_resolve --input &#39;\{&quot;name&quot;:&quot;garden&quot;\}&#39;/);
   assert.match(body, /No password, no sign-up/);
   assert.match(body, /Not a member yet\? Ask the board's owner for an invite link/);
