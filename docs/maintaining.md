@@ -92,6 +92,18 @@ and a GitHub release.
   before publishing. Until all three packages are available, use the [repository CLI setup](../packages/cli/README.md#run-the-cli-from-the-repository)
   and check `omb --version` against the release version.
 
+### Hosted release checks
+
+For 0.2.0-rc.1, the tag workflow built both image architectures, signed the manifest digest and created a
+GitHub prerelease. The published ARM64 image passed 115 server cases with six setup or profile skips,
+plus all 12 CLI checks. Run the conformance runner inside the image's network namespace so it can receive
+loopback callbacks. Check the image's revision label and verify the signature against the tagged release workflow.
+
+Use `cf auth whoami` and check both target zones, the site's Worker and its newsletter D1 database.
+Cloudflare CLI and Wrangler can have different active accounts on one machine. Record deployment version
+IDs, live discovery and real-client results separately. The [hosted runbook](../implementations/cloudflare/OMB-PUB.md)
+has the commands for a staging rehearsal and the domain handover.
+
 ## A new specification version
 
 The specification's version is separate from the packages' release version. It changes when accepted proposals
