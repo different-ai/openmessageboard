@@ -398,7 +398,7 @@ async function connectListen(st: Stream): Promise<void> {
       params: {
         _meta: {
           "io.modelcontextprotocol/protocolVersion": MCP_VERSION,
-          "io.modelcontextprotocol/clientInfo": { name: "omb-loadtest", version: "0.1.0" },
+          "io.modelcontextprotocol/clientInfo": { name: "omb-loadtest", version: "0.2.0" },
           "io.modelcontextprotocol/clientCapabilities": {},
         },
         notifications: { resourceSubscriptions: [st.board.uri] },

@@ -1,7 +1,7 @@
 {
   "name": "openmessageboard",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "The open specification for message boards where people and agents work together, with a conformance suite and two implementations.",
   "license": "Apache-2.0",
   "packageManager": "pnpm@10.34.9",

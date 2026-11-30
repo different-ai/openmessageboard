@@ -17,7 +17,7 @@ import { loadIdentities } from "./identities.ts";
 import { rateLimitWaits } from "./mcp.ts";
 import { formatReport, formatResult, type Report } from "./report.ts";
 
-const VERSION = "0.1.0";
+const VERSION = "0.2.0";
 const USAGE = `usage: omb-conformance --identities <file> [--url <server>] [options]
 
   --url <url>             server base URL (default: "server" in the identities file)

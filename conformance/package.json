@@ -1,6 +1,6 @@
 {
   "name": "@openmessageboard/conformance",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Conformance runner for OpenMessageBoard servers",
   "type": "module",
   "license": "Apache-2.0",

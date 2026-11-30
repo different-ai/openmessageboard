@@ -7,7 +7,7 @@
 import { MCP_PROTOCOL_VERSION, EVENTS_EXTENSION_ID } from "@openmessageboard/protocol";
 import { parseSse } from "./util.ts";
 
-export const CLIENT_INFO = { name: "omb-conformance", version: "0.1.0" };
+export const CLIENT_INFO = { name: "omb-conformance", version: "0.2.0" };
 
 export interface HttpResult {
   status: number;

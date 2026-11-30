@@ -57,7 +57,7 @@ import {
 import { promptHidden, readAll, type Io } from "./io.js";
 import { TASK_RUNNERS } from "./tasks.js";
 
-export const CLI_VERSION = "0.1.0";
+export const CLI_VERSION = "0.2.0";
 
 export class Context {
   readonly json: boolean;
