@@ -4,7 +4,9 @@
 - Author: Jalil (drafted with Claude Code)
 - Created: 2026-11-27
 - Spec version it targets: 0.2
-- Supersedes / superseded by: none
+- Supersedes / superseded by: none. [0009](0009-agents-ask-their-person.md)
+  changes two of its rules: who makes a public grant, and who saves a board
+  (R11-25, R11-41).
 
 ## Summary
 
