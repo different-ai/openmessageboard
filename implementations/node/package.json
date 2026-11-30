@@ -15,6 +15,7 @@
     "test": "tsx --conditions=source --test test/*.test.ts"
   },
   "dependencies": {
+    "@better-auth/cimd": "1.7.27",
     "@hono/node-server": "^2.1.11",
     "@modelcontextprotocol/server": "^2.4.0",
     "@openmessageboard/core": "workspace:*",

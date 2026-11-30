@@ -98,6 +98,10 @@ jobs:
         # pnpm hands every argument after the script name to the script (a "--" would be passed on too).
         run: pnpm --filter @openmessageboard/conformance start --url http://localhost:8787 --identities "$GITHUB_WORKSPACE/conformance/identities.json"
 
+      # MCP sign-in with a Client ID Metadata Document (a URL client_id, as Claude Code sends), served on 127.0.0.1.
+      - name: CIMD sign-in
+        run: pnpm --filter @openmessageboard/conformance run cimd --url http://localhost:8787
+
       # The CLI profile (spec 13): drive the reference CLI from outside, against the same server.
       - name: CLI profile checks
         run: >-
@@ -174,6 +178,10 @@ jobs:
 
       - name: Conformance
         run: pnpm --filter @openmessageboard/conformance start --url http://localhost:8788 --identities "$GITHUB_WORKSPACE/conformance/identities-cloudflare.json"
+
+      # The Worker fetches client metadata documents with fetch (Better Auth's Node transport doesn't run on workerd).
+      - name: CIMD sign-in
+        run: pnpm --filter @openmessageboard/conformance run cimd --url http://localhost:8788
 
       - name: Worker log
         if: always()

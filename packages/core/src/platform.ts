@@ -21,6 +21,13 @@ export interface CallbackTransport {
   request(url: URL, init: { method: "GET" | "POST"; headers: Record<string, string>; body?: string; timeoutMs: number; signal?: AbortSignal }, policy: CallbackPolicy): Promise<CallbackResponse>;
 }
 
+/**
+ * Fetch for Client ID Metadata Documents, called by Better Auth's CIMD plugin with `redirect: "manual"`, an abort
+ * signal and its own size limit. An implementation must use HTTPS, refuse private, loopback (unless the policy
+ * allows it), link-local and metadata addresses, and follow no redirects (a 3xx is returned as it is, and refused).
+ */
+export type MetadataFetch = (input: URL, init: RequestInit | undefined, policy: CallbackPolicy) => Promise<Response>;
+
 /** A JSON Schema (draft-07) engine for registered data schemas. */
 export interface SchemaEngine {
   /** Throws an Error saying why, if `schema` is not a valid JSON Schema. */
@@ -43,11 +50,10 @@ export interface Platform {
   /** JSON Schema engine. Defaults to Ajv, which compiles validators to code (not allowed on Workers). */
   readonly schemas?: SchemaEngine;
   /**
-   * Fetches OAuth Client ID Metadata Documents (a `client_id` that is a URL, as Claude Code and other MCP clients
-   * send). It must refuse redirects and private addresses. Defaults to Better Auth's Node transport, which pins
-   * the resolved address and needs node:https and node:dns, so it does not work on Workers.
+   * Fetches OAuth Client ID Metadata Documents (a `client_id` that is an HTTPS URL, as Claude Code and other MCP
+   * clients send) and the `jwks_uri` they name. Without it, such clients can't sign in.
    */
-  readonly metadataFetch?: (input: Request | string | URL, init?: RequestInit) => Promise<Response>;
+  readonly metadataFetch?: MetadataFetch;
 }
 
 function missing(what: string): never {

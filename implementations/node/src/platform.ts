@@ -1,10 +1,11 @@
+import { fetchClientMetadataResource } from "@better-auth/cimd/node";
 import { lookup } from "node:dns";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 import type { LookupFunction } from "node:net";
 import { dirname, join, resolve, sep } from "node:path";
-import { CallbackError, isIP, isLoopbackAddress, isPrivateAddress, type AttachmentStore, type CallbackPolicy, type CallbackTransport, type Platform } from "@openmessageboard/core";
+import { CallbackError, isIP, isLoopbackAddress, isPrivateAddress, type AttachmentStore, type CallbackPolicy, type CallbackTransport, type MetadataFetch, type Platform } from "@openmessageboard/core";
 
 /** DNS lookup that refuses special-use addresses and pins the approved address for the connection. */
 function guardedLookup(policy: CallbackPolicy): LookupFunction {
@@ -65,6 +66,18 @@ export const nodeCallbacks: CallbackTransport = {
   },
 };
 
+/**
+ * Fetches OAuth Client ID Metadata Documents with Better Auth's Node transport: HTTPS only, every DNS answer must be
+ * public, the connection is pinned to the checked addresses, and redirects are not followed. In test mode the policy
+ * allows plain HTTP to 127.0.0.1, so a test can serve a document.
+ */
+export const nodeMetadataFetch: MetadataFetch = async (url, init, policy) => {
+  if (policy.allowLoopbackHttp && url.protocol === "http:" && isLoopbackAddress(url.hostname.replace(/^\[|\]$/g, ""))) {
+    return fetch(url, { method: "GET", headers: init?.headers, redirect: "manual", ...(init?.signal ? { signal: init.signal } : {}) });
+  }
+  return fetchClientMetadataResource(url, init);
+};
+
 /** Attachment bytes as files under a root directory (mode 0600). */
 export class FileAttachmentStore implements AttachmentStore {
   readonly root: string;
@@ -97,5 +110,5 @@ export class FileAttachmentStore implements AttachmentStore {
 
 /** The Node platform: node:http callbacks and files under `$OMB_DATA_DIR/attachments`. */
 export function nodePlatform(dataDir: string): Platform {
-  return { name: "node", callbacks: nodeCallbacks, attachments: new FileAttachmentStore(join(dataDir, "attachments")) };
+  return { name: "node", callbacks: nodeCallbacks, metadataFetch: nodeMetadataFetch, attachments: new FileAttachmentStore(join(dataDir, "attachments")) };
 }

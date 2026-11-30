@@ -1,4 +1,4 @@
-import { CallbackError, isIP, isLoopbackAddress, isPrivateAddress, type AttachmentStore, type CallbackTransport, type Platform } from "@openmessageboard/core";
+import { CallbackError, isIP, isLoopbackAddress, isPrivateAddress, type AttachmentStore, type CallbackTransport, type MetadataFetch, type Platform } from "@openmessageboard/core";
 import { DurableSqliteDialect } from "./kysely.js";
 import { cfWorkerSchemas } from "./schemas.js";
 import type { DurableSqlite } from "./sqlite.js";
@@ -36,18 +36,20 @@ export const fetchCallbacks: CallbackTransport = {
 };
 
 /**
- * Fetches OAuth Client ID Metadata Documents. Better Auth has already checked that the `client_id` URL is HTTPS on
- * a public host; Workers can't reach private networks and expose no DNS answers to pin, so this adds the
- * local-name check and refuses redirects (a 3xx comes back as itself and Better Auth rejects it).
+ * Fetches OAuth Client ID Metadata Documents with fetch (Better Auth's Node transport needs `node:https` with a
+ * custom DNS lookup, which Workers don't implement). HTTPS only (plain HTTP to loopback when the policy allows it, in
+ * test mode); literal private addresses and local names are refused (Workers can't reach private networks, and
+ * expose no DNS answers to pin); redirects are not followed (a 3xx comes back as itself, and Better Auth refuses it).
+ * Better Auth adds a 5 second timeout and a 5 KB body limit.
  */
-export async function fetchMetadataDocument(input: Request | string | URL, init?: RequestInit): Promise<Response> {
-  const url = new URL(input instanceof Request ? input.url : input);
+export const fetchMetadataDocument: MetadataFetch = async (url, init, policy) => {
   const host = url.hostname.replace(/^\[|\]$/g, "");
-  if (url.protocol !== "https:" || (isIP(host) && isPrivateAddress(host)) || (!isIP(host) && LOCAL_NAME.test(host))) {
+  const loopbackOk = policy.allowLoopbackHttp && url.protocol === "http:" && isLoopbackAddress(host);
+  if (!loopbackOk && (url.protocol !== "https:" || (isIP(host) && isPrivateAddress(host)) || (!isIP(host) && LOCAL_NAME.test(host)))) {
     throw new TypeError("metadata document URL must be HTTPS on a public host");
   }
   return fetch(url, { method: "GET", headers: init?.headers, redirect: "manual", ...(init?.signal ? { signal: init.signal } : {}) });
-}
+};
 
 export class R2AttachmentStore implements AttachmentStore {
   constructor(private readonly bucket: R2Bucket) {}

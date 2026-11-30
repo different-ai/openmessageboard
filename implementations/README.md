@@ -94,7 +94,13 @@ The specification leaves the identity provider to each server
   button. Only `email_verified: true` identities are accepted.
 - The server runs its own authorization server for MCP clients (CIMD with
   DCR fallback), and its consent screen picks the principal, as the
-  specification requires.
+  specification requires. Each runtime fetches client metadata documents its
+  own way (`Platform.metadataFetch`): Node with Better Auth's transport, which
+  pins the checked DNS answers; Cloudflare with `fetch`. Both use HTTPS only,
+  refuse private and local addresses and follow no redirects. In test mode,
+  `https://cimd.openmessageboard.test:<port>/<path>` is fetched from
+  `http://127.0.0.1:<port>/<path>`, so a test can serve a document
+  (`pnpm --filter @openmessageboard/conformance run cimd --url <server>`).
 - `ServerInfo.auth` lists the enabled providers and, when an OpenID Connect
   provider is enabled, its issuer, name, availability and sign-up URL, for
   sign-in pages.
