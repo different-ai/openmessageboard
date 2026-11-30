@@ -46,7 +46,7 @@ export const coreConversationCases: CaseDef[] = [
     id: "core.idempotent-post",
     profile: "core",
     title: "Retrying a post with the same idempotency key yields one message, one change and one quota charge",
-    covers: ["R03-01", "R06-14", "R06-15"],
+    covers: ["R03-01", "R06-14", "R06-15", "R06-16"],
     async run(ctx) {
       const board = await mayaOnOwnerBoard(ctx);
       const owner = await ctx.session("owner");
@@ -61,13 +61,19 @@ export const coreConversationCases: CaseDef[] = [
       const replyArgs = { thread_id: a.thread.id, body: "Concurrent duplicate reply.", idempotency_key: key };
       const [r1, r2] = await Promise.all([owner.ok("reply", replyArgs), owner.ok("reply", replyArgs)]);
       check(r1.message.id === r2.message.id, "concurrent requests with the same key must produce one message");
+      const raceKey = newKey();
+      const outcomes = await Promise.all(["first", "second"].map((body) =>
+        owner.call("reply", { thread_id: a.thread.id, body, idempotency_key: raceKey }),
+      ));
+      check(outcomes.filter((r) => r.ok).length === 1 && outcomes.some((r) => !r.ok && r.error.code === "idempotency_conflict"),
+        "concurrent different replies with one key must produce one success and one conflict");
       const after = await postsUsed(owner, board);
-      check(after.used === before.used + 2, `posts used went from ${before.used} to ${after.used}; expected +2 (one thread, one reply)`);
+      check(after.used === before.used + 3, `posts used went from ${before.used} to ${after.used}; expected +3 (one thread, two distinct replies)`);
       const { changes } = await readAll(owner, board, c0);
       const created = changes.filter((c) => c.thread_id === a.thread.id && (c.type === "thread.created" || c.type === "message.created"));
-      check(created.length === 2, `expected 2 changes for the thread (thread.created + message.created), got ${created.length}: ${created.map((c) => c.type).join(", ")}`);
+      check(created.length === 3, `expected 3 changes for the thread and its two replies, got ${created.length}: ${created.map((c) => c.type).join(", ")}`);
       const messages = await allMessages(owner, a.thread.id);
-      check(messages.length === 2, `the thread holds ${messages.length} messages, expected 2`);
+      check(messages.length === 3, `the thread holds ${messages.length} messages, expected 3`);
     },
   },
   {
@@ -95,7 +101,7 @@ export const coreConversationCases: CaseDef[] = [
     id: "core.invalid-arguments",
     profile: "core",
     title: "Invalid arguments are tool errors with invalid_argument, not JSON-RPC errors",
-    covers: ["R03-05", "R03-08", "R05-07", "R06-12", "R06-13"],
+    covers: ["R03-02", "R03-05", "R03-08", "R05-07", "R06-12", "R06-13"],
     async run(ctx) {
       const board = await mayaOnOwnerBoard(ctx);
       const owner = await ctx.session("owner");
@@ -103,6 +109,8 @@ export const coreConversationCases: CaseDef[] = [
       await owner.fails("start_thread", { board_id: board, title: "t".repeat(201), body: "x", idempotency_key: newKey() }, "invalid_argument");
       const t1 = await startThread(owner, board, `Validation A ${ctx.runId}`, "A");
       const t2 = await startThread(owner, board, `Validation B ${ctx.runId}`, "B");
+      await owner.fails("start_thread", { board_id: board, title: "Empty", body: "", idempotency_key: newKey() }, "invalid_argument");
+      await owner.fails("reply", { thread_id: t2.thread.id, body: "", idempotency_key: newKey() }, "invalid_argument");
       await owner.fails("reply", { thread_id: t2.thread.id, body: "x", reply_to: t1.message.id, idempotency_key: newKey() }, "invalid_argument");
       await owner.fails("reply", { thread_id: t2.thread.id, body: "x", mentions: [outsider], idempotency_key: newKey() }, "invalid_argument");
       await owner.fails("get_changes", { board_id: board, inbox: true }, "invalid_argument");

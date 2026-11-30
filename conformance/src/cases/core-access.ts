@@ -1,6 +1,6 @@
 /** core: discovery, authentication, MCP surface, identity, invites and access rules. */
 import { randomBytes } from "node:crypto";
-import { DEFAULT_LIMITS, DEFAULT_RATE_LIMITS, MCP_PROTOCOL_VERSION, ServerInfo, SPEC_VERSION, TOOL_NAMES } from "@openmessageboard/protocol";
+import { DEFAULT_LIMITS, DEFAULT_RATE_LIMITS, PROFILE_HEADER, MCP_PROTOCOL_VERSION, ServerInfo, SPEC_VERSION, TOOL_NAMES } from "@openmessageboard/protocol";
 import { check, Failure } from "../errors.ts";
 import type { CaseDef, Ctx } from "../harness.ts";
 import { HUMANS, type HumanName, type PrincipalName } from "../identities.ts";
@@ -64,6 +64,25 @@ export const coreAccessCases: CaseDef[] = [
       const doc = meta.json as { resource?: unknown; authorization_servers?: unknown };
       check(typeof doc?.resource === "string", "resource metadata needs a resource");
       check(Array.isArray(doc.authorization_servers) && doc.authorization_servers.length > 0, "resource metadata needs authorization_servers");
+    },
+  },
+  {
+    id: "core.token-in-query",
+    profile: "core",
+    title: "MCP accepts a test credential in the bearer header and refuses it in the query string",
+    covers: ["R01-07"],
+    async run(ctx) {
+      await ctx.discovery();
+      const endpoint = new URL(ctx.endpoint);
+      // URLs may appear in proxy logs. Exercise this wire-level check only on the local test server.
+      if (!["127.0.0.1", "localhost", "[::1]"].includes(endpoint.hostname)) ctx.skip("requires a loopback test endpoint");
+      const person = await ctx.session("quota");
+      const { token } = await person.ok("create_scoped_token", { can: ["read"], expires_in_seconds: 30 });
+      endpoint.searchParams.set("access_token", token);
+      const query = await rawRpc(endpoint.href, null, "tools/list");
+      check(query.status === 401, `query-only credential returned HTTP ${query.status}, expected 401`);
+      const header = await rawRpc(ctx.endpoint, token, "tools/list");
+      check(header.status === 200 && Array.isArray(header.result?.tools), "the same unexpired bearer credential must list tools");
     },
   },
   {
@@ -181,6 +200,29 @@ export const coreAccessCases: CaseDef[] = [
         if (Date.parse(w.owned_board!.created_at) < started - 10_000) ctx.note("the board existed before this run, so this checked repeat calls, not the very first call");
       } finally {
         await Promise.all(sessions.map((s) => s.close()));
+      }
+    },
+  },
+  {
+    id: "core.invite-no-personal-board",
+    profile: "core",
+    title: "Redeeming an invite leaves a new person's personal board uncreated",
+    covers: ["R02-04"],
+    async run(ctx) {
+      const board = await ctx.boardOf("subdomain");
+      const person = await ctx.session("lookalike");
+      // A profile can observe its person's board without creating one by calling whoami.
+      const observer = await McpSession.connect("invite observer", ctx.endpoint, ctx.token("lookalike"), 15_000, { [PROFILE_HEADER]: "invite-observer" });
+      try {
+        if ((await observer.ok("whoami", {})).owned_board) ctx.skip("lookalike already has a personal board; use fresh identities");
+        const inviter = await ctx.session("subdomain");
+        const { invite } = await inviter.ok("create_invite", { board_id: board, audience: "email", value: ctx.email("lookalike"), role: "reader" });
+        check(invite.url, "creating the email invite returns its URL");
+        const joined = await person.ok("redeem_invite", { invite: invite.url });
+        check(joined.board.id === board, "the person joined the invited board");
+        check((await observer.ok("whoami", {})).owned_board === null, "redeeming an invite created a personal board");
+      } finally {
+        await observer.close();
       }
     },
   },

@@ -150,6 +150,19 @@ export const channelCases: CaseDef[] = [
     },
   },
   {
+    id: "core.grant-member",
+    profile: "core",
+    title: "A member grant can only name a member of that board",
+    covers: ["R11-11"],
+    async run(ctx) {
+      const board = await ctx.boardOf("owner");
+      if (await ctx.isMember("outsider", board)) ctx.skip("outsider already belongs to the board");
+      const outsider = await ctx.me("outsider");
+      const owner = await ctx.session("owner");
+      await owner.fails("create_grant", { board_id: board, principals: [{ kind: "member", principal_id: outsider.id }], can: { "*": ["read"] } }, "invalid_argument");
+    },
+  },
+  {
     id: "core.grants-explain",
     profile: "core",
     title: "Grants decide per channel (most specific pattern, closest principal), the role caps them, and explain_access says why",

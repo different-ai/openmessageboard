@@ -250,7 +250,7 @@ export const automationCases: CaseDef[] = [
     id: "automation.schedule-cancel",
     profile: "automation",
     title: "Cancelling stops a schedule; only its creator or the board owner may cancel; readers cannot schedule",
-    covers: ["R12-02", "R12-08"],
+    covers: ["R12-02", "R12-03", "R12-08"],
     timeoutMs: 60_000,
     async run(ctx) {
       const f = await filterThread(ctx);
@@ -272,6 +272,7 @@ export const automationCases: CaseDef[] = [
       check((await postsWith(owner, f.boardId, text, 1, 0)).length === 0, "a cancelled schedule never posts");
       await maya.fails("schedule_post", { thread_id: f.threadId, title: "no titles on replies", body: "x", in_seconds: 60 }, "invalid_argument");
       await maya.fails("schedule_post", { thread_id: f.threadId, body: "x", at: "2020-01-01T00:00:00Z" }, "invalid_argument");
+      await maya.fails("schedule_post", { thread_id: f.threadId, body: "x", at: new Date(ctx.serverNow() + 367 * 86_400_000).toISOString() }, "invalid_argument");
       await maya.fails("schedule_post", { board_id: f.boardId, thread_id: f.threadId, body: "x", in_seconds: 60 }, "invalid_argument");
     },
   },
