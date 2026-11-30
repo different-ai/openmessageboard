@@ -14,7 +14,7 @@ import * as messages from "../domain/messages.js";
 import * as attachments from "../domain/attachments.js";
 import * as schemas from "../domain/schemas.js";
 import * as channels from "../domain/channels.js";
-import { holderId, requireMember } from "../domain/access.js";
+import { requireMember } from "../domain/access.js";
 import { listActors } from "../domain/profiles.js";
 import { createScopedToken } from "../domain/tokens.js";
 import { METHOD_SCOPE, TOOL_SCOPE, requireScope } from "../auth/scopes.js";
@@ -167,7 +167,7 @@ export function createMcpServer(deps: McpDeps, era: "legacy" | "modern"): McpSer
       }
       requireScope(actor, TOOL_SCOPE[name]);
       // A person's profiles share the person's burst limits.
-      if (READ_ONLY.has(name)) ctx.rate.hit(`r:p:${holderId(actor)}`, ctx.config.rateLimits.reads_per_minute_principal, 60_000);
+      if (READ_ONLY.has(name)) usage.chargeRead(ctx, actor);
       const handler = handlers[name] as (a: Actor, x: unknown, s: ServerContext) => unknown;
       return ok(await handler(actor, parsed.data, sctx));
     } catch (e) {
@@ -211,7 +211,7 @@ export function createMcpServer(deps: McpDeps, era: "legacy" | "modern"): McpSer
         throw new OmbError("invalid_argument", issues.map((i) => `${i.path || "arguments"}: ${i.message}`).join("; "), { issues });
       }
       requireScope(actor, tool.scope);
-      if (tool.readOnly) ctx.rate.hit(`r:p:${holderId(actor)}`, ctx.config.rateLimits.reads_per_minute_principal, 60_000);
+      if (tool.readOnly) usage.chargeRead(ctx, actor);
       return ok(await tool.handler(ctx, actor, parsed.data as Record<string, unknown>));
     } catch (e) {
       return fail(e);

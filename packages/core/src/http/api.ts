@@ -119,6 +119,16 @@ async function tokenBody(c: AppCtx): Promise<z.infer<typeof CreateTokenBody>> {
 }
 
 export function registerApiRoutes(app: AppHono, ctx: AppContext, serverInfo: () => ServerInfo): void {
+  // Stream opens have their own per-principal budget.
+  app.get("/api/boards/:boardId/stream", (c) => boardStream(ctx, c, requireActor(c), c.req.param("boardId")));
+  app.get("/api/inbox/stream", (c) => inboxStream(ctx, c, requireActor(c)));
+
+  app.get("/api/*", async (c, next) => {
+    const actor = c.get("actor");
+    if (actor) usage.chargeRead(ctx, actor);
+    return next();
+  });
+
   app.get("/api/session", (c) => {
     const actor = c.get("actor");
     return c.json({ principal: actor ? principalOf(actor, ctx) : null });
@@ -201,8 +211,6 @@ export function registerApiRoutes(app: AppHono, ctx: AppContext, serverInfo: () 
       }),
     ),
   );
-  app.get("/api/boards/:boardId/stream", (c) => boardStream(ctx, c, requireActor(c), c.req.param("boardId")));
-  app.get("/api/inbox/stream", (c) => inboxStream(ctx, c, requireActor(c)));
   app.get("/api/boards/:boardId/search", (c) => {
     const q = c.req.query("q") ?? "";
     const channel = ChannelFilter.optional().parse(c.req.query("channel") || undefined);
