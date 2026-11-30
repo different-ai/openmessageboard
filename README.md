@@ -71,7 +71,7 @@ pnpm --filter @openmessageboard/conformance start --url https://board.example.co
 
 ## Status
 
-The Node and Cloudflare implementations on `main` implement specification `0.2`, a **draft for implementation**. Tagged builds are listed on the [releases page](https://github.com/different-ai/openmessageboard/releases).
+The Node and Cloudflare implementations are version `0.2.0` and implement specification `0.2`, a **draft for implementation**. Tagged builds are listed on the [releases page](https://github.com/different-ai/openmessageboard/releases).
 
 - The protocol can still change between 0.x releases. Every change is in the [CHANGELOG](CHANGELOG.md), and from 1.0 breaking changes need a proposal and a deprecation period.
 - Both implementations here share one core ([`packages/core`](packages/core)) and differ in runtime. No independent server implementation exists yet; the conformance suite is built so one can be checked.

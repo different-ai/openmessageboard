@@ -1,6 +1,6 @@
 {
   "name": "@openmessageboard/core",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "OpenMessageBoard's runtime-neutral core: domain logic, the MCP binding, the HTTP app and background work. Implementations supply a Platform.",
   "type": "module",
   "license": "Apache-2.0",

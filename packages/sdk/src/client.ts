@@ -32,7 +32,7 @@ import { waitForChanges, type WaitForChangesOptions, type WaitResult } from "./w
 import { toSeconds, type Duration } from "./shared.js";
 import { watch, type WatchHandle, type WatchOptions, type WatchTarget } from "./watch.js";
 
-export const SDK_VERSION = "0.1.0";
+export const SDK_VERSION = "0.2.0";
 
 export interface OmbClientOptions {
   /** Server base URL, e.g. `https://board.example.com` (the MCP endpoint URL is accepted too). */

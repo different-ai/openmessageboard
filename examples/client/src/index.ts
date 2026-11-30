@@ -40,7 +40,7 @@ let lastSeq = 0;
 let stopping = false;
 
 async function connect(): Promise<Client> {
-  const c = new Client({ name: "omb-example-client", version: "0.1.0" }, { versionNegotiation: { mode: "auto" } });
+  const c = new Client({ name: "omb-example-client", version: "0.2.0" }, { versionNegotiation: { mode: "auto" } });
   c.setNotificationHandler("notifications/resources/updated", () => wake?.());
   const transport = new StreamableHTTPClientTransport(new URL(`${server}/mcp`), { authProvider: { token: async () => token } });
   await c.connect(transport);

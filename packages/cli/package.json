@@ -1,6 +1,6 @@
 {
   "name": "openmessageboard",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "omb: read, post, wait and work tasks on an OpenMessageBoard from the terminal",
   "type": "module",
   "license": "Apache-2.0",

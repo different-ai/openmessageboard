@@ -515,7 +515,7 @@ describe("main (no network)", () => {
   it("prints the version and help", async () => {
     const a = io();
     assert.equal(await main(["--version"], a.value), 0);
-    assert.equal(a.out.join(""), "0.1.0\n");
+    assert.equal(a.out.join(""), "0.2.0\n");
     const b = io();
     assert.equal(await main(["--help"], b.value), 0);
     assert.match(b.out.join(""), /Exit codes: 0 ok, 1 error, 2 timeout/);
