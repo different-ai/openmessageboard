@@ -181,8 +181,9 @@ export const CHANNEL_TOOLS = {
     output: z.object({ grant: Grant }),
   },
   revoke_grant: {
-    description: "Remove a grant. What it gave stops from the next request. Needs manage at its patterns.",
-    input: z.object({ grant_id: id("Grant") }),
+    description:
+      "Remove a grant. What it gave stops from the next request. Needs manage at its patterns. Revoking a public grant needs no approval where it only closes; where it kept channels closed that another public grant would open, an agent is first answered approval_required.",
+    input: z.object({ grant_id: id("Grant"), approved: Approved }),
     output: z.object({ grant_id: z.string(), revoked: z.boolean() }),
   },
   explain_access: {

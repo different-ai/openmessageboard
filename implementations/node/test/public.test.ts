@@ -271,7 +271,7 @@ test("a public grant: the owner's, read or nothing, the public alone, and only w
 
 test("an agent or a profile of the owner opens the board to the public after asking; nobody else's does", async () => {
   const ctx = await makeCtx();
-  const { owner, maya, out, boardId, news, post } = await world(ctx);
+  const { owner, maya, out, boardId, news, dev, post } = await world(ctx);
   post("announcements/releases", "Notes");
   const agentOf = (person: Actor, name: string) => {
     const a = createAgent(ctx, person, name);
@@ -306,9 +306,39 @@ test("an agent or a profile of the owner opens the board to the public after ask
     assert.throws(() => getThread(ctx, out, news.thread.id), code("not_found"));
     // Turning it into a members' grant takes manage at its patterns, like any members' grant.
     if (!a.profile) assert.throws(() => updateGrant(ctx, a, grant.id, { remove: PUBLIC, add: [{ kind: "everyone" }], approved: true }), code("forbidden"));
-    // Revoking only closes: no approval.
+    // Revoking a grant that gives read wherever it names a pattern only closes: no approval.
     assert.deepEqual(revokeGrant(ctx, a, grant.id), { grant_id: grant.id, revoked: true });
     assert.equal(getBoard(ctx, owner, boardId).visibility, "private");
+  }
+
+  // A public grant that gives nothing at a pattern is what keeps that pattern closed. Revoking it would open the
+  // channels another public grant covers, so an agent or a profile asks first, as for any change.
+  const everything = createGrant(ctx, owner, boardId, { principals: PUBLIC, can: { "*": ["read"] } }).grant;
+  for (const a of callers) {
+    const keepsClosed = createGrant(ctx, owner, boardId, { principals: PUBLIC, can: { "dev/": "none" } }).grant;
+    assert.throws(() => getThread(ctx, out, dev.thread.id), code("not_found"));
+    const ask = asked(() => revokeGrant(ctx, a, keepsClosed.id));
+    assert.ok(ask, "approval_required");
+    assert.ok(ask.includes(`/b/${boardId}`) && ask.includes("keeps dev/ closed") && ask.includes("Channels it opens now: dev."), ask);
+    // A pattern with no channel under it yet is asked about too: a channel made there later would be public.
+    const future = createGrant(ctx, owner, boardId, { principals: PUBLIC, can: { "later/": "none" } }).grant;
+    assert.ok(asked(() => revokeGrant(ctx, a, future.id))?.includes("No channel that exists now is opened by it."));
+    revokeGrant(ctx, owner, future.id);
+    assert.ok(!ask.includes(getBoard(ctx, owner, boardId).name) && !ask.includes("Secret roadmap"), "never a name or text a member wrote");
+    assert.equal(asked(() => revokeGrant(ctx, a, keepsClosed.id, false)), ask, "approved: false is not a yes");
+    assert.throws(() => getThread(ctx, out, dev.thread.id), code("not_found"), "nothing changed");
+    assert.throws(() => revokeGrant(ctx, { ...a, via: "workload" as const }, keepsClosed.id, true), code("forbidden"), "a deployment has nobody to ask");
+    assert.deepEqual(revokeGrant(ctx, a, keepsClosed.id, true), { grant_id: keepsClosed.id, revoked: true });
+    assert.equal(getThread(ctx, out, dev.thread.id).thread.id, dev.thread.id, "with the owner's yes it opens");
+  }
+  // The owner is asked nothing, whatever the grant gives.
+  const ownClosing = createGrant(ctx, owner, boardId, { principals: PUBLIC, can: { "dev/": "none" } }).grant;
+  assert.deepEqual(revokeGrant(ctx, owner, ownClosing.id), { grant_id: ownClosing.id, revoked: true });
+  revokeGrant(ctx, owner, everything.id);
+  // With no other public grant to open what it closes, revoking a grant that gives nothing opens nothing: unasked.
+  for (const a of callers) {
+    const alone = createGrant(ctx, owner, boardId, { principals: PUBLIC, can: { "dev/": "none" } }).grant;
+    assert.deepEqual(revokeGrant(ctx, a, alone.id), { grant_id: alone.id, revoked: true });
   }
 
   // The owner needs no approval and is asked nothing.

@@ -147,7 +147,7 @@ export function createMcpServer(deps: McpDeps, era: "legacy" | "modern"): McpSer
     list_grants: (a, x) => channels.listGrants(ctx, a, x.board_id),
     create_grant: (a, x) => channels.createGrant(ctx, a, x.board_id, x),
     update_grant: (a, x) => channels.updateGrant(ctx, a, x.grant_id, x),
-    revoke_grant: (a, x) => channels.revokeGrant(ctx, a, x.grant_id),
+    revoke_grant: (a, x) => channels.revokeGrant(ctx, a, x.grant_id, x.approved),
     explain_access: (a, x) => channels.explainAccess(ctx, a, x.board_id, x.channel, x.principal_id),
     schedule_post: (a, x) => schedules.schedulePost(ctx, a, x),
     list_schedules: (a, x) => schedules.listSchedules(ctx, a, x),

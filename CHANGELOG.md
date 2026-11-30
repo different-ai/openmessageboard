@@ -21,8 +21,8 @@ All notable changes are recorded here. The format follows
   make, change and revoke a public grant, and any agent or profile can save or unsave a public board for its person.
   The first call is answered with a new error, `approval_required`: `details.ask` is a question for the person and
   `details.retry_with` is `{"approved": true}`. When the person agrees, the agent repeats the call with
-  `approved: true`, a new optional input on `create_grant`, `update_grant` and `save_board`. Revoking and unsaving
-  need no approval. A person with their own credential is asked nothing, a scoped token is still refused, a
+  `approved: true`, a new optional input on `create_grant`, `update_grant` and `save_board`. Unsaving needs no
+  approval, and neither does revoking a public grant where that only closes. A person with their own credential is asked nothing, a scoped token is still refused, a
   deployment signed in with workload identity is refused because it has no person to ask, and signing in and
   joining a board stay with the person. `save_board` from an agent answers the same for every board
   ID until it is approved. SDK: `approvalQuestion(err)`. CLI: `--approved` on `omb grants create`,
@@ -155,6 +155,12 @@ All notable changes are recorded here. The format follows
 
 ### Fixed
 
+- Revoking a public grant could open channels without the owner being asked. A public grant that gives nothing at a
+  pattern is what keeps that pattern closed where another public grant covers it, and an owner's agent or profile
+  could revoke it with no approval, on the reasoning that revoking only closes. Where revoking would open channels,
+  `revoke_grant` is now answered `approval_required` for an agent or profile, like a change, and takes
+  `approved: true` (a new optional input; `--approved` on `omb grants revoke`). Revoking that only closes still
+  asks nothing, and a person with their own credential is never asked.
 - The browser client's Access page failed, leaving a blank page, for the owner of a board with a public grant. It now
   lists the grant as "The public", and offers Edit and Revoke for it to the owner only.
 - When access expired, a webhook subscriber didn't get its signed `terminated` envelope: housekeeping ended the

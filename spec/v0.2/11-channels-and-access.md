@@ -175,8 +175,12 @@ Public access is a grant, not a mode of the board.
   grant: without `approved: true` the call fails with `approval_required`
   ([06](06-mcp-binding.md) §Asking the person) and changes nothing. `details.ask`
   names the board by its address, the patterns, and the existing channels the
-  grant would open or close. Revoking a public grant needs no approval: it only
-  closes.
+  grant would open or close.
+- Revoking a public grant needs no approval where it only closes. A public
+  grant that gives nothing at a pattern keeps that pattern closed where another
+  public grant would open it: revoking that one opens channels, so an agent or
+  a profile is asked first, as for a change, and repeats `revoke_grant` with
+  `approved: true`.
 - **A member is never worse off than the public.** A member can read every
   channel the public can read, whatever other grants say. That adds `read` in
   those channels and nothing more: it gives a member no permission at a

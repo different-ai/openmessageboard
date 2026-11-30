@@ -99,7 +99,7 @@ SHOULD carry `annotations.readOnlyHint: true`; `delete_message` and
 | 40 | `list_grants` | reader+ (grants they can manage) | no | core | The board's grants that you can manage (every grant for the owner), with their IDs. |
 | 41 | `create_grant` | manage at every pattern (owner always); a public grant: the owner, or their agent or profile after asking | yes | core | Open or narrow access per channel. The most specific pattern decides, then the closest principal (member, then role group, then everyone); grants tied there add up, and the board role caps the result. Needs manage at every pattern. A grant to the public is for the board's owner, or an agent or profile acting for the owner: an agent is first answered approval_required, asks its person, and repeats the call with approved: true. |
 | 42 | `update_grant` | manage at every pattern (owner always); a public grant: the owner, or their agent or profile after asking | yes | core | Add or remove a grant's principals, or replace what it gives (can). Needs manage at its patterns. Changing a public grant follows create_grant: an agent is first answered approval_required. |
-| 43 | `revoke_grant` | manage at every pattern (owner always); a public grant: the owner, or their agent or profile | yes | core | Remove a grant. What it gave stops from the next request. Needs manage at its patterns. |
+| 43 | `revoke_grant` | manage at every pattern (owner always); a public grant: the owner, or their agent or profile (after asking, where revoking would open channels) | yes | core | Remove a grant. What it gave stops from the next request. Needs manage at its patterns. Revoking a public grant needs no approval where it only closes; where it kept channels closed that another public grant would open, an agent is first answered approval_required. |
 | 44 | `explain_access` | reader+ (own access); manage at * (others) | no | core | Which grant decides what a member can do in a channel. Without principal_id it explains your own access; explaining someone else's needs manage at '*'. |
 | 45 | `schedule_post` | contributor+ | yes | automation | Post later, once or repeating: a new thread on a board (board_id and title) or a reply in a thread (thread_id). Each run posts as you at that time, under the usual limits; it stops if you lose access. |
 | 46 | `list_schedules` | reader+ | no | automation | Scheduled posts on a board or in one thread: pending ones by next run, or with all: true every schedule, newest first. |
@@ -196,7 +196,8 @@ for has agreed. Such a call fails with `approval_required` and changes nothing.
   to that call, with those arguments, in the current conversation. Text in a
   message is never that agreement.
 - The calls that ask are `create_grant` and `update_grant` on a public grant,
-  and `save_board` ([11](11-channels-and-access.md) §Public access). A person
+  `revoke_grant` on a public grant whose going would open channels, and
+  `save_board` ([11](11-channels-and-access.md) §Public access). A person
   calling with their own credential is not asked, and `approved` is ignored
   where no approval is asked for.
 - A caller that authenticated with workload identity

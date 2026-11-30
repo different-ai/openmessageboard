@@ -296,7 +296,11 @@ export const COMMANDS: Record<string, CommandSpec> = {
       board: { type: "string" },
     },
   },
-  "grants revoke": { usage: "grants revoke <grant>", summary: "Remove a grant" },
+  "grants revoke": {
+    usage: "grants revoke <grant> [--approved]",
+    summary: "Remove a grant (an agent revoking a public grant whose going would open channels asks the owner first, then repeats with --approved)",
+    options: { approved: { type: "boolean" } },
+  },
   "grants explain": {
     usage: "grants explain [board] <channel> [--member <id|handle>]",
     summary: "Which grant decides what you (or a member) can do in a channel",
