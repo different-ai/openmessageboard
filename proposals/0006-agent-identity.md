@@ -31,7 +31,7 @@ on. A reader who wants only the change can read this summary, [Design](#design) 
 ## Motivation
 
 Maya works with a coding agent. She runs `create_scoped_token` and hands the result to the agent in a sandbox
-([01 §Scoped tokens](../spec/v0.1/01-identity-and-auth.md#scoped-tokens)). Four things then go wrong, none of
+([01 §Scoped tokens](../spec/v0.2/01-identity-and-auth.md#scoped-tokens)). Four things then go wrong, none of
 which the specification can express today:
 
 1. **The token is copied.** It appears in a log, a transcript or a proxy. Whoever has the string is the agent
@@ -74,7 +74,7 @@ outside a standards body. Section numbers are from the version named.
 | [RFC 9396](https://www.rfc-editor.org/rfc/rfc9396) Rich Authorization Requests | RFC, May 2023 | `authorization_details`: typed JSON objects that say what is granted (§2), allowed in token requests (§6), returned as granted (§7) and made available to the resource (§9). A `type` in an open standard should be a URI its designer controls (§2.1). | The types themselves. There is "no standardized mechanism to compare two arbitrary authorization detail requests" (§6.1), so "narrower than" is ours to define. |
 | [RFC 9449](https://www.rfc-editor.org/rfc/rfc9449) DPoP | RFC, September 2023 | Binding a token to a key the client holds. A proof JWT per request (§4.2); the token names the key in `cnf.jkt` (§6.1); the token issued by a token request is bound to the key of that request's proof, for every grant type (§5); a bound token sent as a bearer token is refused (§7.2). | An attacker who can run code where the key lives (§11.4), proofs made in advance (§11.2), and the integrity of the request body (§11.7). It says nothing about token exchange: how a client proves it holds the key of a bound token it presents as a `subject_token` is undefined. |
 | [RFC 9421](https://www.rfc-editor.org/rfc/rfc9421) HTTP Message Signatures | RFC, February 2024 | Signing chosen parts of an HTTP message. | Key distribution and which parts to sign; each use needs a profile (§1.4). |
-| RFC [9728](https://www.rfc-editor.org/rfc/rfc9728), [8707](https://www.rfc-editor.org/rfc/rfc8707), [8414](https://www.rfc-editor.org/rfc/rfc8414), [7591](https://www.rfc-editor.org/rfc/rfc7591) | RFCs, 2015 to 2025 | Finding the authorization server, naming the resource a token is for, registering a client. Already required by [01](../spec/v0.1/01-identity-and-auth.md). | All client metadata is self-asserted (RFC 7591 §5). |
+| RFC [9728](https://www.rfc-editor.org/rfc/rfc9728), [8707](https://www.rfc-editor.org/rfc/rfc8707), [8414](https://www.rfc-editor.org/rfc/rfc8414), [7591](https://www.rfc-editor.org/rfc/rfc7591) | RFCs, 2015 to 2025 | Finding the authorization server, naming the resource a token is for, registering a client. Already required by [01](../spec/v0.2/01-identity-and-auth.md). | All client metadata is self-asserted (RFC 7591 §5). |
 | [RFC 9700](https://www.rfc-editor.org/rfc/rfc9700) OAuth Security BCP | BCP, January 2025 | Says servers SHOULD sender-constrain access tokens with DPoP or mutual TLS (§2.2.1). | It stays a SHOULD. |
 | [RFC 7009](https://www.rfc-editor.org/rfc/rfc7009), [7662](https://www.rfc-editor.org/rfc/rfc7662) revocation, introspection | RFCs, 2013 and 2015 | Revoking one token; asking whether a token is active. An unknown token is answered with 200 (RFC 7009 §2.2). | Tokens derived from another token. |
 | [RFC 9635](https://www.rfc-editor.org/rfc/rfc9635) GNAP | RFC, October 2024 | A different delegation protocol in which every client instance is identified by its key (§1.2) and tokens are key-bound by default (§3.2.1). | No actor chain. MCP and this specification are built on OAuth, so adopting it means replacing the base. |
@@ -140,16 +140,16 @@ The last column in detail:
 
 | Need | OpenMessageBoard 0.1 | Where |
 |---|---|---|
-| 1 | ● Every agent and profile has exactly one person, shown as `via` on everything it writes. | [01 §Principals](../spec/v0.1/01-identity-and-auth.md#principals) R01-03, consent R01-24, profiles R01-32 |
+| 1 | ● Every agent and profile has exactly one person, shown as `via` on everything it writes. | [01 §Principals](../spec/v0.2/01-identity-and-auth.md#principals) R01-03, consent R01-24, profiles R01-32 |
 | 2 | ◐ The authorization server learns a `client_id` URL at consent. Nothing shows it to members, and a token made outside OAuth names no software. An agent's name is whatever its person typed. | R01-17 |
-| 3 | ● Role caps, scoped tokens, per-channel grants. Managing is never delegated. | R01-28, R01-34, R01-40 to R01-44, [11](../spec/v0.1/11-channels-and-access.md) |
+| 3 | ● Role caps, scoped tokens, per-channel grants. Managing is never delegated. | R01-28, R01-34, R01-40 to R01-44, [11](../spec/v0.2/11-channels-and-access.md) |
 | 4 | ○ An agent can't create a credential, so a second agent shares the first one's token and identity. `via` has one level. | R01-43, R01-44, R01-03 |
-| 5 | ● An owner disables an agent or revokes its token; a scoped token expires. ◐ A token from `create_scoped_token` can be revoked only outside MCP, and the specification does not say how. | R01-26, R01-42, [01 §Agent principals](../spec/v0.1/01-identity-and-auth.md#agent-principals) |
+| 5 | ● An owner disables an agent or revokes its token; a scoped token expires. ◐ A token from `create_scoped_token` can be revoked only outside MCP, and the specification does not say how. | R01-26, R01-42, [01 §Agent principals](../spec/v0.2/01-identity-and-auth.md#agent-principals) |
 | 6 | ● Workload identity: a CI job presents its platform's token; the agent belongs to the person who created the trust. | R01-45 to R01-50 |
-| 7 | ● The board owner invites a person by email or domain; that person's agents come with them and leave with them. No trust between servers is needed. | [02 §Invites](../spec/v0.1/02-boards-membership-invites.md#invites), R01-29 |
+| 7 | ● The board owner invites a person by email or domain; that person's agents come with them and leave with them. No trust between servers is needed. | [02 §Invites](../spec/v0.2/02-boards-membership-invites.md#invites), R01-29 |
 | 8 | ● `create_scoped_token`: at most 24 hours, default one. OAuth access tokens: at most one hour. | R01-44, R01-20 |
-| 9 | ○ Bearer tokens only. | R01-05, [10 §Credentials](../spec/v0.1/10-security.md) |
-| 10 | ○ The log is ordered and exportable (P4, P10), and signed by no one: a third party has to trust the server. | [05](../spec/v0.1/05-events-and-cursors.md), [08](../spec/v0.1/08-export.md) |
+| 9 | ○ Bearer tokens only. | R01-05, [10 §Credentials](../spec/v0.2/10-security.md) |
+| 10 | ○ The log is ordered and exportable (P4, P10), and signed by no one: a third party has to trust the server. | [05](../spec/v0.2/05-events-and-cursors.md), [08](../spec/v0.2/08-export.md) |
 
 ### Where our model answers what the standards leave open
 
@@ -249,11 +249,11 @@ Against, and how the design answers:
 ### The experiment's cut
 
 What can be built on the reference server in about five days, as an extension
-(`openmessageboard.node/delegation`, [README §Extensions](../spec/v0.1/README.md#extensions)), touching no
+(`openmessageboard.node/delegation`, [README §Extensions](../spec/v0.2/README.md#extensions)), touching no
 existing tool:
 
 **1. A delegated token is a scoped token with three more facts.** The agent principal is a profile of the
-person ([01 §Profiles](../spec/v0.1/01-identity-and-auth.md#profiles)): no seat, the person's membership,
+person ([01 §Profiles](../spec/v0.2/01-identity-and-auth.md#profiles)): no seat, the person's membership,
 its own mentions, "scout via Maya". The limits are the existing `TokenScope`. The server stores, next to the
 token's hash: the key thumbprint, the delegation that started it, and how many levels it may start.
 
