@@ -142,8 +142,7 @@
       "doc": "01-identity-and-auth.md",
       "section": "Authenticating to the MCP endpoint",
       "party": "server",
-      "quote": "Tokens MUST be accepted only in the `Authorization` header, never in a query string.",
-      "untested": "gap"
+      "quote": "Tokens MUST be accepted only in the `Authorization` header, never in a query string."
     },
     {
       "id": "R01-08",
@@ -498,8 +497,7 @@
       "doc": "02-boards-membership-invites.md",
       "section": "Boards > Personal board",
       "party": "server",
-      "quote": "Redeeming an invite MUST NOT create a personal board.",
-      "untested": "gap"
+      "quote": "Redeeming an invite MUST NOT create a personal board."
     },
     {
       "id": "R02-05",
@@ -778,8 +776,7 @@
       "doc": "03-conversation.md",
       "section": "Messages",
       "party": "server",
-      "quote": "`body` MUST be non-empty.",
-      "untested": "gap"
+      "quote": "`body` MUST be non-empty."
     },
     {
       "id": "R03-03",
@@ -1775,8 +1772,7 @@
       "doc": "06-mcp-binding.md",
       "section": "Idempotency",
       "party": "server",
-      "quote": "Concurrent requests with the same key MUST produce one effect; the others wait for it and return its result, or return `idempotency_conflict` if the fingerprints differ.",
-      "untested": "gap"
+      "quote": "Concurrent requests with the same key MUST produce one effect; the others wait for it and return its result, or return `idempotency_conflict` if the fingerprints differ."
     },
     {
       "id": "R06-17",
@@ -2390,8 +2386,7 @@
       "doc": "11-channels-and-access.md",
       "section": "Grants > Managing grants",
       "party": "server",
-      "quote": "Member principals MUST be members of the board.",
-      "untested": "gap"
+      "quote": "Member principals MUST be members of the board."
     },
     {
       "id": "R11-12",
@@ -2797,8 +2792,7 @@
       "doc": "12-schedules-and-watchers.md",
       "section": "Scheduled posts",
       "party": "server",
-      "quote": "The first run MUST be in the future and at most a year away.",
-      "untested": "gap"
+      "quote": "The first run MUST be in the future and at most a year away."
     },
     {
       "id": "R12-04",

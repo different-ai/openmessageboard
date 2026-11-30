@@ -7,12 +7,12 @@ Every numbered requirement of OpenMessageBoard 0.2, quoted from the specificatio
 
 | | Requirements |
 |---|---:|
-| Checked by at least one conformance case | 304 |
+| Checked by at least one conformance case | 310 |
 | Not checked: `client` | 10 |
 | Not checked: `process` | 3 |
 | Not checked: `internal` | 42 |
 | Not checked: `external` | 27 |
-| Not checked: `gap` | 38 |
+| Not checked: `gap` | 32 |
 | **Total** | **424** |
 
 | Reason | Meaning |
@@ -105,7 +105,7 @@ Source: [01-identity-and-auth.md](01-identity-and-auth.md)
 
 > A server MUST accept OAuth access tokens it issued, and MAY accept agent tokens, personal tokens and workload identity tokens (below).
 
-<a id="r01-07"></a>**R01-07** · server · not checked: `gap`
+<a id="r01-07"></a>**R01-07** · server · checked by `core.token-in-query`
 
 > Tokens MUST be accepted only in the `Authorization` header, never in a query string.
 
@@ -297,7 +297,7 @@ Source: [02-boards-membership-invites.md](02-boards-membership-invites.md)
 
 > Concurrent first calls MUST produce exactly one board: all of them MUST return the same `owned_board.id`.
 
-<a id="r02-04"></a>**R02-04** · server · not checked: `gap`
+<a id="r02-04"></a>**R02-04** · server · checked by `core.invite-no-personal-board`
 
 > Redeeming an invite MUST NOT create a personal board.
 
@@ -453,7 +453,7 @@ Source: [03-conversation.md](03-conversation.md)
 
 > creates the thread and its root message in one transaction, charges one post, and emits exactly **one** change, `thread.created`, carrying both `thread` and `message`.
 
-<a id="r03-02"></a>**R03-02** · server · not checked: `gap`
+<a id="r03-02"></a>**R03-02** · server · checked by `core.invalid-arguments`
 
 > `body` MUST be non-empty.
 
@@ -1021,7 +1021,7 @@ Source: [06-mcp-binding.md](06-mcp-binding.md)
 
 > Same key, different fingerprint: `idempotency_conflict`.
 
-<a id="r06-16"></a>**R06-16** · server · not checked: `gap`
+<a id="r06-16"></a>**R06-16** · server · checked by `core.idempotent-post`
 
 > Concurrent requests with the same key MUST produce one effect; the others wait for it and return its result, or return `idempotency_conflict` if the fingerprints differ.
 
@@ -1373,7 +1373,7 @@ Source: [11-channels-and-access.md](11-channels-and-access.md)
 
 > **The board role caps the result**, and an agent never gets more than its person can do in that channel.
 
-<a id="r11-11"></a>**R11-11** · server · not checked: `gap`
+<a id="r11-11"></a>**R11-11** · server · checked by `core.grant-member`
 
 > Member principals MUST be members of the board.
 
@@ -1605,7 +1605,7 @@ Source: [12-schedules-and-watchers.md](12-schedules-and-watchers.md)
 
 > The caller needs the contributor role on the board (or the thread's board) and `read` and `post` in the channel the schedule posts in (otherwise `forbidden`).
 
-<a id="r12-03"></a>**R12-03** · server · not checked: `gap`
+<a id="r12-03"></a>**R12-03** · server · checked by `automation.schedule-cancel`
 
 > The first run MUST be in the future and at most a year away.
 
