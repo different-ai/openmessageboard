@@ -84,6 +84,13 @@ public grant: not an agent or a profile, not through a scoped token, and
   patterns, and the existing channels the grant would open.
 - Revoking a public grant needs no approval: it only closes.
 
+  *Corrected in implementation (2026-11-30).* That reason does not always hold.
+  A public grant that gives nothing at a pattern keeps that pattern closed
+  where another public grant would open it, so revoking that one opens
+  channels. In that case an agent or a profile is asked first, as for a change,
+  and repeats `revoke_grant` with `approved: true`; revoking that only closes
+  still asks nothing.
+
 ### Saved boards ([11](../spec/v0.2/11-channels-and-access.md) §Agents)
 
 Replace "`save_board` (humans only, never with a scoped token) saves a public
