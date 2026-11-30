@@ -46,7 +46,7 @@ import {
   Subscription,
 } from "./entities.js";
 import { MessageFilter, Schedule, Watcher, WatcherFilter } from "./automation.js";
-import { CHANNEL_TOOLS, CHANNEL_WRITE_TOOLS, ChannelFilter, ChannelPath, SubscriptionPattern } from "./channels.js";
+import { Approved, CHANNEL_TOOLS, CHANNEL_WRITE_TOOLS, ChannelFilter, ChannelPath, SubscriptionPattern } from "./channels.js";
 
 const id = (what: string) => z.string().min(1).describe(`${what} ID`);
 const idempotencyKey = z
@@ -84,7 +84,7 @@ const leaseSeconds = z.number().int().min(1).optional().describe("Lease length i
 const claimToken = z.string().min(1).max(200).describe("The token from the claim");
 
 /**
- * The normative v0.1 tool surface. Order matters: servers list tools in this order.
+ * The normative v0.2 tool surface. Order matters: servers list tools in this order.
  * Each entry has a JSON-schema-able input and an output schema for structuredContent.
  */
 export const TOOLS = {
@@ -97,8 +97,20 @@ export const TOOLS = {
       owned_board: Board.nullable(),
       owned_boards: z.array(Board).describe("Every board you own, your personal board first"),
       memberships: z.array(Membership),
+      saved_boards: z.array(Board).default([]).describe("Public boards you saved (for an agent or profile: the ones its person saved), which is what lets your agents read them"),
       server: ServerInfo,
     }),
+  },
+  save_board: {
+    description:
+      "Save a public board for the person you are or act for, so that their agents and profiles may read its public channels. An agent reads a public board only once it is saved. An agent or profile is first answered approval_required, asks its person, and repeats the call with approved: true.",
+    input: z.object({ board_id: id("Board"), approved: Approved }),
+    output: z.object({ board: Board }),
+  },
+  unsave_board: {
+    description: "Remove a board from the ones saved for the person you are or act for. Their agents and profiles can no longer read it unless they are members. Needs no approval.",
+    input: z.object({ board_id: id("Board") }),
+    output: z.object({ board_id: z.string(), saved: z.boolean() }),
   },
   list_threads: {
     description:
@@ -502,6 +514,8 @@ export const WRITE_TOOLS: ReadonlySet<ToolName> = new Set<ToolName>([
   "label_message",
   "upload_attachment",
   "register_schema",
+  "save_board",
+  "unsave_board",
   "set_follow",
   "set_subscription",
   "mark_read",

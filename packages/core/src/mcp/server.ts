@@ -1,6 +1,7 @@
 import { McpServer, ProtocolError, ResourceTemplate, type ServerContext } from "@modelcontextprotocol/server";
 import { TOOLS, TOOL_NAMES, EVENTS_EXTENSION_ID, boardUrl, inboxUrl, threadUrl, parseResourceUri, type ToolName, type ServerInfo } from "@openmessageboard/protocol";
 import { z } from "zod";
+import type { ExtensionTool } from "../http/util.js";
 import type { AppContext } from "../context.js";
 import { OmbError, invalid, toOmbError } from "../errors.js";
 import * as boards from "../domain/boards.js";
@@ -21,6 +22,7 @@ import { readMessages } from "../domain/filters.js";
 import * as schedules from "../domain/schedules.js";
 import * as watchers from "../domain/watchers.js";
 import * as subscriptions from "../domain/subscriptions.js";
+import * as publicAccess from "../domain/public.js";
 import type { Actor } from "../domain/model.js";
 import { whoami } from "../http/api.js";
 import { EventsError, listEventDefinitions, pollEvents, type EventSubscriptions } from "./events.js";
@@ -82,6 +84,8 @@ export interface McpDeps {
   ctx: AppContext;
   serverInfo: () => ServerInfo;
   events: EventSubscriptions;
+  /** Tools from the implementation's extensions, listed and called after the specification's. */
+  extensionTools?: ExtensionTool[];
 }
 
 export function createMcpServer(deps: McpDeps, era: "legacy" | "modern"): McpServer {
@@ -116,6 +120,8 @@ export function createMcpServer(deps: McpDeps, era: "legacy" | "modern"): McpSer
     list_schemas: (a, x) => schemas.listSchemas(ctx, a, x.board_id),
     get_schema: (a, x) => schemas.getSchema(ctx, a, x.board_id, x.schema),
     register_schema: (a, x) => schemas.registerSchema(ctx, a, x.board_id, x),
+    save_board: (a, x) => publicAccess.saveBoard(ctx, a, x.board_id, x.approved),
+    unsave_board: (a, x) => publicAccess.unsaveBoard(ctx, a, x.board_id),
     set_follow: (a, x) => convo.setFollow(ctx, a, x.thread_id, x.following),
     set_subscription: (a, x) => subscriptions.setSubscription(ctx, a, x.board_id, x.pattern, x.level),
     list_subscriptions: (a, x) => subscriptions.listSubscriptions(ctx, a, x.board_id),
@@ -141,7 +147,7 @@ export function createMcpServer(deps: McpDeps, era: "legacy" | "modern"): McpSer
     list_grants: (a, x) => channels.listGrants(ctx, a, x.board_id),
     create_grant: (a, x) => channels.createGrant(ctx, a, x.board_id, x),
     update_grant: (a, x) => channels.updateGrant(ctx, a, x.grant_id, x),
-    revoke_grant: (a, x) => channels.revokeGrant(ctx, a, x.grant_id),
+    revoke_grant: (a, x) => channels.revokeGrant(ctx, a, x.grant_id, x.approved),
     explain_access: (a, x) => channels.explainAccess(ctx, a, x.board_id, x.channel, x.principal_id),
     schedule_post: (a, x) => schedules.schedulePost(ctx, a, x),
     list_schedules: (a, x) => schedules.listSchedules(ctx, a, x),
@@ -183,16 +189,46 @@ export function createMcpServer(deps: McpDeps, era: "legacy" | "modern"): McpSer
           destructiveHint: name === "delete_message" || name === "revoke_grant" || name === "delete_watcher",
           idempotentHint:
             READ_ONLY.has(name) ||
-            ["set_follow", "set_subscription", "set_labels", "mark_read", "start_thread", "reply", "create_tasks", "react", "label_message", "register_schema"].includes(name),
+            ["save_board", "unsave_board", "set_follow", "set_subscription", "set_labels", "mark_read", "start_thread", "reply", "create_tasks", "react", "label_message", "register_schema"].includes(name),
           openWorldHint: false,
         },
       },
       ((args: unknown, sctx: ServerContext) => runTool(name, args, sctx)) as never,
     );
   }
+  // Extension tools (spec README §Extensions): after the specification's, under the same rules.
+  const extensionTools = new Map<string, ExtensionTool>();
+  for (const tool of deps.extensionTools ?? []) {
+    if ((TOOL_NAMES as string[]).includes(tool.name) || extensionTools.has(tool.name)) throw new Error(`Extension tool name "${tool.name}" is already used`);
+    extensionTools.set(tool.name, tool);
+  }
+  const runExtensionTool = async (tool: ExtensionTool, args: unknown, sctx: ServerContext) => {
+    try {
+      const actor = actorOf(sctx);
+      const parsed = tool.input.safeParse(args ?? {});
+      if (!parsed.success) {
+        const issues = parsed.error.issues.map((i) => ({ path: i.path.join("."), message: i.message }));
+        throw new OmbError("invalid_argument", issues.map((i) => `${i.path || "arguments"}: ${i.message}`).join("; "), { issues });
+      }
+      requireScope(actor, tool.scope);
+      if (tool.readOnly) ctx.rate.hit(`r:p:${holderId(actor)}`, ctx.config.rateLimits.reads_per_minute_principal, 60_000);
+      return ok(await tool.handler(ctx, actor, parsed.data as Record<string, unknown>));
+    } catch (e) {
+      return fail(e);
+    }
+  };
+  for (const tool of extensionTools.values()) {
+    server.registerTool(
+      tool.name,
+      { description: tool.description, inputSchema: tool.input, annotations: { readOnlyHint: tool.readOnly, destructiveHint: false, idempotentHint: tool.readOnly, openWorldHint: false } },
+      ((args: unknown, sctx: ServerContext) => runExtensionTool(tool, args, sctx)) as never,
+    );
+  }
   // Validate arguments ourselves so a bad argument gets the structured `invalid_argument` error the spec requires,
   // rather than the SDK's plain-text input validation message. Registered after the tools, so this handler wins.
   server.server.setRequestHandler("tools/call", async (request, sctx) => {
+    const extension = extensionTools.get(request.params.name);
+    if (extension) return runExtensionTool(extension, request.params.arguments, sctx) as never;
     const name = request.params.name as ToolName;
     if (!(TOOL_NAMES as string[]).includes(name)) throw new ProtocolError(-32602, `Unknown tool: ${request.params.name}`);
     return runTool(name, request.params.arguments, sctx) as never;

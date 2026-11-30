@@ -32,6 +32,7 @@ import * as changes from "../domain/changes.js";
 import * as usage from "../domain/usage.js";
 import * as portability from "../domain/portability.js";
 import { presentBoard } from "../domain/present.js";
+import { savedBoards } from "../domain/public.js";
 import { getMembership, holderId } from "../domain/access.js";
 import { listActors } from "../domain/profiles.js";
 import * as tokens from "../domain/tokens.js";
@@ -84,6 +85,7 @@ export function whoami(ctx: AppContext, actor: Actor, server: ServerInfo, create
     owned_board: own ? ownedBoardView(ctx, actor, own) : null,
     owned_boards: owned.map((b) => ownedBoardView(ctx, actor, b)),
     memberships: boards.listMemberships(ctx, actor),
+    saved_boards: savedBoards(ctx, actor),
     server,
   };
 }
@@ -264,11 +266,11 @@ export function registerApiRoutes(app: AppHono, ctx: AppContext, serverInfo: () 
   // filtered reads, scheduled posts, watchers
   registerAutomationRoutes(app, ctx);
 
-  // test mode: sign-in codes that would have been emailed
+  // test mode: sign-in codes and links that would have been emailed
   app.get("/api/test/outbox", (c) => {
     if (!ctx.config.testMode) return c.json({ error: { code: "not_found", message: "Not found" } }, 404);
     const email = (c.req.query("email") ?? "").toLowerCase();
-    const rows = ctx.db.prepare("SELECT email, subject, code, created_at FROM test_outbox WHERE email = ? ORDER BY id DESC LIMIT 10").all(email);
+    const rows = ctx.db.prepare("SELECT email, subject, code, link, created_at FROM test_outbox WHERE email = ? ORDER BY id DESC LIMIT 10").all(email);
     return c.json({ messages: rows });
   });
 }

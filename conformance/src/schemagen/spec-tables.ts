@@ -1,5 +1,5 @@
 /**
- * Markdown tables in `spec/v0.1/` (and one in the repository README) that are generated from the protocol package,
+ * Markdown tables in `spec/v0.2/` (and one in the repository README) that are generated from the protocol package,
  * so the prose cannot drift from the normative zod source. Each table lives
  * between `<!-- generated:<name>:start -->` and `<!-- generated:<name>:end -->`.
  */
@@ -13,7 +13,7 @@ import { MATRIX_FILE, requirementCounts } from "./requirements.ts";
 
 type Access = { who: string; profile: P.Profile };
 
-/** Who may call each tool (spec/v0.1/02 and 04 define the roles). Every tool must be listed. */
+/** Who may call each tool (spec/v0.2/02 and 04 define the roles). Every tool must be listed. */
 export const TOOL_ACCESS: Record<P.ToolName, Access> = {
   whoami: { who: "any principal", profile: "core" },
   list_threads: { who: "reader+", profile: "core" },
@@ -30,6 +30,8 @@ export const TOOL_ACCESS: Record<P.ToolName, Access> = {
   list_schemas: { who: "reader+", profile: "core" },
   get_schema: { who: "reader+", profile: "core" },
   register_schema: { who: "board owner", profile: "core" },
+  save_board: { who: "a person, or their agent or profile after asking; not scoped tokens (a public board the person can read)", profile: "public" },
+  unsave_board: { who: "a person, or their agent or profile; not scoped tokens", profile: "public" },
   set_follow: { who: "reader+", profile: "core" },
   set_subscription: { who: "reader+ (own subscriptions)", profile: "core" },
   list_subscriptions: { who: "any principal (own subscriptions)", profile: "core" },
@@ -53,9 +55,9 @@ export const TOOL_ACCESS: Record<P.ToolName, Access> = {
   create_channel: { who: "read and post in the channel; private: manage at its subtree", profile: "core" },
   create_board: { who: "humans only, up to boards_owned", profile: "core" },
   list_grants: { who: "reader+ (grants they can manage)", profile: "core" },
-  create_grant: { who: "manage at every pattern (owner always)", profile: "core" },
-  update_grant: { who: "manage at every pattern (owner always)", profile: "core" },
-  revoke_grant: { who: "manage at every pattern (owner always)", profile: "core" },
+  create_grant: { who: "manage at every pattern (owner always); a public grant: the owner, or their agent or profile after asking", profile: "core" },
+  update_grant: { who: "manage at every pattern (owner always); a public grant: the owner, or their agent or profile after asking", profile: "core" },
+  revoke_grant: { who: "manage at every pattern (owner always); a public grant: the owner, or their agent or profile (after asking, where revoking would open channels)", profile: "core" },
   explain_access: { who: "reader+ (own access); manage at * (others)", profile: "core" },
   schedule_post: { who: "contributor+", profile: "automation" },
   list_schedules: { who: "reader+", profile: "automation" },
@@ -69,6 +71,7 @@ const ERROR_MEANING: Record<P.ErrorCode, string> = {
   unauthenticated: "No valid credential (web API; MCP uses HTTP 401)",
   not_found: "Unknown object, or one the caller may not see (never reveals existence)",
   forbidden: "Caller is a member but its role, kind or channel grants do not allow the action",
+  approval_required: "The caller's person has to agree first; nothing changed. `details.ask` is the question, `details.retry_with` what to add when they agree",
   access_ended: "Caller's membership ended (expired or removed)",
   invalid_argument: "Arguments fail validation; `details.issues` lists them",
   idempotency_conflict: "Same idempotency key reused with a different payload",
@@ -187,19 +190,19 @@ function glanceTable(): string {
     row(["In spec v" + P.SPEC_VERSION, "Count", "Where"]),
     row(["---", "---:", "---"]),
     row(["Normative documents", String(documents), "[`spec/v" + P.SPEC_VERSION + "`](spec/v" + P.SPEC_VERSION + "/README.md)"]),
-    row(["Worked wire examples, each a test fixture", String(examples), "[`spec/v0.1/examples`](spec/v0.1/examples)"]),
-    row(["MCP tools", String(P.TOOL_NAMES.length), "[06 MCP binding](spec/v0.1/06-mcp-binding.md)"]),
-    row(["Event types", String(P.EVENT_NAMES.length), "[06 MCP binding](spec/v0.1/06-mcp-binding.md)"]),
-    row(["Error codes", String(P.ERROR_CODES.length), "[06 MCP binding](spec/v0.1/06-mcp-binding.md)"]),
-    row(["Profiles a server can claim", String(P.PROFILES.length), "[Profiles](spec/v0.1/README.md#profiles)"]),
-    row(["Generated JSON Schemas", String(schemas), "[`schemas/v0.1`](schemas/v0.1)"]),
+    row(["Worked wire examples, each a test fixture", String(examples), "[`spec/v0.2/examples`](spec/v0.2/examples)"]),
+    row(["MCP tools", String(P.TOOL_NAMES.length), "[06 MCP binding](spec/v0.2/06-mcp-binding.md)"]),
+    row(["Event types", String(P.EVENT_NAMES.length), "[06 MCP binding](spec/v0.2/06-mcp-binding.md)"]),
+    row(["Error codes", String(P.ERROR_CODES.length), "[06 MCP binding](spec/v0.2/06-mcp-binding.md)"]),
+    row(["Profiles a server can claim", String(P.PROFILES.length), "[Profiles](spec/v0.2/README.md#profiles)"]),
+    row(["Generated JSON Schemas", String(schemas), "[`schemas/v0.2`](schemas/v0.2)"]),
     row(["Numbered requirements (" + reqs.tested + " checked by a conformance case)", String(reqs.total), "[`requirements.md`](spec/v" + P.SPEC_VERSION + "/" + MATRIX_FILE + ")"]),
     row(["Conformance cases (" + perProfile + ")", String(ALL_CASES.length), "[`conformance`](conformance)"]),
     row(["Checks for command-line clients", String(CLI_CASES.length), "[13 Command-line clients](spec/v" + P.SPEC_VERSION + "/13-command-line-clients.md)"]),
   ].join("\n");
 }
 
-/** `file` is relative to spec/v0.1; the repository README is addressed from there. */
+/** `file` is relative to spec/v0.2; the repository README is addressed from there. */
 export const SPEC_TABLES: Record<string, { file: string; render: () => string }> = {
   glance: { file: "../../README.md", render: glanceTable },
   tools: { file: "06-mcp-binding.md", render: toolsTable },
