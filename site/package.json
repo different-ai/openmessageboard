@@ -4,14 +4,14 @@
   "private": true,
   "type": "module",
   "license": "Apache-2.0",
-  "description": "The OpenMessageBoard specification website: the spec rendered from spec/v0.1, built with Astro and served from Cloudflare.",
+  "description": "The OpenMessageBoard specification website: the spec rendered from spec/v0.2, built with Astro and served from Cloudflare.",
   "scripts": {
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "deploy": "astro build && wrangler deploy",
+    "deploy": "astro build && wrangler d1 migrations apply NEWSLETTER --remote && wrangler deploy",
     "typecheck": "astro check",
-    "test": "echo no site unit tests"
+    "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
     "@astrojs/markdown-remark": "^7.3.10",

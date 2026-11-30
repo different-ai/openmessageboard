@@ -5,12 +5,15 @@ export type BoardSection = "threads" | "tasks" | "members" | "settings" | "integ
 export type Route =
   | { name: "home" }
   | { name: "signin" }
+  | { name: "signin-link" }
   | { name: "board"; boardId: string; section: BoardSection }
   | { name: "thread"; boardId: string; threadId: string }
   | { name: "inbox" }
+  | { name: "account" }
   | { name: "agents" }
   | { name: "invite"; token: string }
   | { name: "consent" }
+  | { name: "named"; boardName: string }
   | { name: "notfound" };
 
 const SECTIONS: Record<string, BoardSection> = {
@@ -29,7 +32,9 @@ export function parseRoute(pathname: string): Route {
   const path = pathname.replace(/\/+$/, "") || "/";
   if (path === "/") return { name: "home" };
   if (path === "/signin") return { name: "signin" };
+  if (path === "/signin/link") return { name: "signin-link" };
   if (path === "/me/inbox") return { name: "inbox" };
+  if (path === "/me") return { name: "account" };
   if (path === "/agents") return { name: "agents" };
   if (path === "/oauth/consent") return { name: "consent" };
   let m = new RegExp(`^/i/${ID}$`).exec(path);
@@ -42,6 +47,9 @@ export function parseRoute(pathname: string): Route {
     const section = SECTIONS[m[2]];
     if (section) return { name: "board", boardId: m[1]!, section };
   }
+  // A single lowercase segment may be a board's claimed name (the names extension); the page asks the server.
+  m = /^\/([a-z][a-z0-9-]{2,31})$/.exec(path);
+  if (m) return { name: "named", boardName: m[1]! };
   return { name: "notfound" };
 }
 

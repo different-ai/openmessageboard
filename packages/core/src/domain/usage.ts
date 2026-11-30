@@ -1,7 +1,7 @@
 import type { AllowanceUsage, Usage } from "@openmessageboard/protocol";
 import type { AppContext } from "../context.js";
 import { invalid } from "../errors.js";
-import { currentMonth, nextMonthStart, nowIso, requireMember } from "./access.js";
+import { currentMonth, nextMonthStart, nowIso, requireMember, requireReader } from "./access.js";
 import { activeMemberCount } from "./boards.js";
 import type { Actor, MessageRow } from "./model.js";
 import { presentMessages } from "./present.js";
@@ -10,6 +10,7 @@ import { boardAttachmentBytes, cleanupUnattached } from "./attachments.js";
 import { validateLabels } from "./conversation.js";
 import { messageLabelFilter } from "./messages.js";
 import { ChannelAccess, channelFilterSql, readableSql } from "./grants.js";
+import { mostSubscriptions } from "./subscriptions.js";
 
 export function getUsage(ctx: AppContext, actor: Actor, boardId: string): Usage {
   const { board } = requireMember(ctx, actor, boardId, "owner");
@@ -40,6 +41,8 @@ export function getUsage(ctx: AppContext, actor: Actor, boardId: string): Usage 
       item("boards_owned", owned, ownerLimits.boards_owned, "count", null),
       item("pending_schedules", schedules, l.pending_schedules_per_board, "count", null),
       item("watchers", watchers, l.watchers_per_board, "count", null),
+      // Per principal: the most any one member has, as `agent_posts` reports the busiest agent.
+      item("subscriptions", mostSubscriptions(ctx, boardId), l.subscriptions_per_board_principal, "count", null),
     ],
     plan: planOf(ctx, board.owner_id),
     storage_formula:
@@ -49,8 +52,8 @@ export function getUsage(ctx: AppContext, actor: Actor, boardId: string): Usage 
 
 /** Full-text search with FTS5. Query terms are quoted, so FTS syntax in input is treated as text. */
 export function searchMessages(ctx: AppContext, actor: Actor, boardId: string, query: string, limit = 20, channel?: string, labels?: Record<string, string>) {
-  requireMember(ctx, actor, boardId);
-  const readable = ChannelAccess.load(ctx, boardId, actor).readableChannels(ctx);
+  // Open to the public for the channels a public grant covers (11 §Public access).
+  const readable = requireReader(ctx, actor, boardId).channels.readableChannels(ctx);
   ctx.rate.hit(`r:p:${actor.id}`, ctx.config.rateLimits.reads_per_minute_principal, 60_000);
   const terms = query
     .split(/\s+/)

@@ -45,6 +45,13 @@ export const GrantPattern = z
   .regex(GRANT_PATTERN_PATTERN, "Grant patterns are '*', a channel path, or a path ending in '/' for its subtree")
   .describe("'*' for every channel, an exact channel, or a subtree ending in '/' (security/ covers security and everything under it)");
 
+/** The same patterns, for channel subscriptions (03 §Subscriptions). */
+export const SubscriptionPattern = z
+  .string()
+  .max(MAX_CHANNEL_CHARS + 1)
+  .regex(GRANT_PATTERN_PATTERN, "A pattern is '*', a channel path, or a path ending in '/' for its subtree")
+  .describe("'*' for every channel, an exact channel, or a subtree ending in '/' (support/ covers support and everything under it)");
+
 export const PERMISSIONS = ["read", "post", "react", "label", "manage"] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 export const Permission = z.enum(PERMISSIONS);
@@ -52,12 +59,17 @@ export const Permission = z.enum(PERMISSIONS);
 export const GRANT_GROUPS = ["readers", "contributors", "everyone"] as const;
 export type GrantGroup = (typeof GRANT_GROUPS)[number];
 
-/** Who a grant names: one member (people's grants also reach the agents that act for them), a role group, or every member. */
+/**
+ * Who a grant names: one member (people's grants also reach the agents that act for them), a role group, every
+ * member, or the public: everyone signed in on the server who is not a member (11 §Public access). A public grant
+ * gives `read` or nothing, and only the board's owner makes one.
+ */
 export const GrantPrincipal = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("member"), principal_id: z.string().min(1).describe("Member principal ID") }),
   z.object({ kind: z.literal("readers").describe("Every member whose board role is reader") }),
   z.object({ kind: z.literal("contributors").describe("Every member whose board role is contributor") }),
   z.object({ kind: z.literal("everyone").describe("Every member of the board, the owner included") }),
+  z.object({ kind: z.literal("public").describe("Everyone signed in on the server who is not a member; read only, alone in its grant") }),
 ]);
 export type GrantPrincipal = z.infer<typeof GrantPrincipal>;
 
@@ -90,6 +102,7 @@ export const Channel = z.object({
   thread_count: z.number().int(),
   last_activity_at: isoTime.nullable().describe("Latest activity in any of its threads; null for an empty channel"),
   private: z.boolean().describe("True when a member with no grant of their own can't read it"),
+  public: z.boolean().default(false).describe("True when a public grant lets people who are not members read it"),
   my_permissions: z.array(Permission).describe("What the caller can do in this channel"),
   created_at: isoTime,
 });
@@ -99,10 +112,10 @@ export const AccessExplanation = z.object({
   board_id: z.string(),
   channel: z.string(),
   principal: PrincipalRef,
-  role: z.enum(ROLES),
+  role: z.enum(ROLES).nullable().describe("null for someone reading through a public grant, who is not a member"),
   can: z.array(Permission).describe("What the principal can do in the channel"),
   pattern: z.string().nullable().describe("The grant pattern that decided; null when no grant applies and the role's defaults hold"),
-  level: z.enum(["agent", "member", "role_group", "everyone"]).nullable().describe("Which principal of the deciding grants matched"),
+  level: z.enum(["agent", "member", "role_group", "everyone", "public"]).nullable().describe("Which principal of the deciding grants matched"),
   grant_ids: z.array(z.string()).describe("Grants tied at the deciding pattern and level; their permissions add up"),
   granted: z.array(Permission).describe("What the deciding grants (or the role's defaults) give before caps"),
   role_cap: z.array(Permission).describe("The most the board role allows"),
@@ -111,6 +124,15 @@ export const AccessExplanation = z.object({
 export type AccessExplanation = z.infer<typeof AccessExplanation>;
 
 const id = (what: string) => z.string().min(1).describe(`${what} ID`);
+
+/**
+ * The second half of an approval (06 §Tool errors): a call answered `approval_required` is repeated with
+ * `approved: true` once the caller's person has agreed to it. Ignored where no approval is asked for.
+ */
+export const Approved = z
+  .boolean()
+  .optional()
+  .describe("Send true only after this call was answered approval_required and the person you act for agreed to it in this conversation");
 
 /** Tools for channels, named boards and grants. Listed after the core tools, in this order. */
 export const CHANNEL_TOOLS = {
@@ -137,27 +159,31 @@ export const CHANNEL_TOOLS = {
   },
   create_grant: {
     description:
-      "Open or narrow access per channel. The most specific pattern decides, then the closest principal (member, then role group, then everyone); grants tied there add up, and the board role caps the result. Needs manage at every pattern.",
+      "Open or narrow access per channel. The most specific pattern decides, then the closest principal (member, then role group, then everyone); grants tied there add up, and the board role caps the result. Needs manage at every pattern. A grant to the public is for the board's owner, or an agent or profile acting for the owner: an agent is first answered approval_required, asks its person, and repeats the call with approved: true.",
     input: z.object({
       board_id: id("Board"),
       principals: z.array(GrantPrincipal).min(1).max(MAX_GRANT_PRINCIPALS),
       can: GrantCanInput,
+      approved: Approved,
     }),
     output: z.object({ grant: Grant }),
   },
   update_grant: {
-    description: "Add or remove a grant's principals, or replace what it gives (can). Needs manage at its patterns.",
+    description:
+      "Add or remove a grant's principals, or replace what it gives (can). Needs manage at its patterns. Changing a public grant follows create_grant: an agent is first answered approval_required.",
     input: z.object({
       grant_id: id("Grant"),
       add: z.array(GrantPrincipal).max(MAX_GRANT_PRINCIPALS).optional(),
       remove: z.array(GrantPrincipal).max(MAX_GRANT_PRINCIPALS).optional(),
       can: GrantCanInput.optional(),
+      approved: Approved,
     }),
     output: z.object({ grant: Grant }),
   },
   revoke_grant: {
-    description: "Remove a grant. What it gave stops from the next request. Needs manage at its patterns.",
-    input: z.object({ grant_id: id("Grant") }),
+    description:
+      "Remove a grant. What it gave stops from the next request. Needs manage at its patterns. Revoking a public grant needs no approval where it only closes; where it kept channels closed that another public grant would open, an agent is first answered approval_required.",
+    input: z.object({ grant_id: id("Grant"), approved: Approved }),
     output: z.object({ grant_id: z.string(), revoked: z.boolean() }),
   },
   explain_access: {

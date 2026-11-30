@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { runChannel, type ChannelSubscription } from "./channel.js";
 import { readFileSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
-import { EVENT_TYPES, MESSAGE_SOURCES, type EventType, type GrantPrincipal, type MessageSourceName } from "@openmessageboard/protocol";
+import { EVENT_TYPES, MESSAGE_SOURCES, SUBSCRIPTION_LEVELS, type EventType, type GrantPrincipal, type MessageSourceName, type SubscriptionLevel } from "@openmessageboard/protocol";
 import {
   OmbClient,
   OmbError,
@@ -195,17 +195,18 @@ function printWatchItem(ctx: Context, item: WatchItem): void {
 }
 
 async function login(ctx: Context, args: string[], values: Values): Promise<void> {
-  need(args, 0, "login --server <url> [--token <t>] [--account <name>]");
+  need(args, 0, "login --server <url> [--account <name>]");
   if (str(values, "as") !== undefined) throw new UsageError("login saves a token under an account: use --account <name> (--as names a profile to write as)");
+  // A token on the command line is visible to every other process on the machine (spec 13 §Configuration).
+  if (str(values, "token") !== undefined) {
+    throw new UsageError("omb does not take a token as an argument, where other processes can read it. Paste it when asked, pipe it in (printf %s \"$TOKEN\" | omb login --server <url>), or set OMB_TOKEN.");
+  }
   const rawServer = str(values, "server") ?? ctx.io.env.OMB_SERVER ?? ctx.config.server;
-  if (!rawServer) throw new UsageError("Usage: omb login --server <url> [--token <t>] [--account <name>]");
+  if (!rawServer) throw new UsageError("Usage: omb login --server <url> [--account <name>]");
   const server = normalizeServer(rawServer);
   const account = validateAccount(str(values, "account") ?? "default");
-  let token = str(values, "token")?.trim();
-  if (!token) {
-    ctx.info(`Create a personal access token at ${server}/agents`);
-    token = ctx.io.stdin.isTTY ? await promptHidden("Paste the token: ", ctx.io) : (await readAll(ctx.io.stdin)).trim();
-  }
+  if (ctx.io.stdin.isTTY) ctx.info(`Create a personal access token at ${server}/agents`);
+  const token = ctx.io.stdin.isTTY ? await promptHidden("Paste the token: ", ctx.io) : (await readAll(ctx.io.stdin)).trim();
   if (!token) throw new UsageError("No token given");
   const client = new OmbClient({ server, token, clientInfo: { name: "omb", version: CLI_VERSION } });
   try {
@@ -220,6 +221,43 @@ async function login(ctx: Context, args: string[], values: Values): Promise<void
   } finally {
     await client.close();
   }
+}
+
+/** Tools whose writes need an idempotency key; `call` supplies one when the caller gives none (spec 13 §Retries). */
+const NEEDS_IDEMPOTENCY_KEY = new Set(["start_thread", "reply"]);
+
+/** `omb call <tool>`: any tool, by the name and arguments the specification gives it. Standard output is the tool's result. */
+async function call(ctx: Context, args: string[], values: Values): Promise<void> {
+  need(args, 1, "call <tool> [--input <json> | --input @<file> | --input -]");
+  const tool = args[0]!;
+  const raw = str(values, "input");
+  let input: Record<string, unknown> = {};
+  if (raw !== undefined) {
+    let text: string;
+    if (raw === "-") text = await readAll(ctx.io.stdin);
+    else if (raw.startsWith("@")) {
+      try {
+        text = readFileSync(raw.slice(1), "utf8");
+      } catch (err) {
+        throw new UsageError(`Cannot read ${raw.slice(1)}: ${(err as Error).message}`);
+      }
+    } else text = raw;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      throw new UsageError("--input is not valid JSON");
+    }
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) throw new UsageError("--input must be a JSON object");
+    input = parsed as Record<string, unknown>;
+  }
+  if (NEEDS_IDEMPOTENCY_KEY.has(tool) && input.idempotency_key === undefined) input = { ...input, idempotency_key: `cli_${randomBytes(12).toString("hex")}` };
+  ctx.printJson(await ctx.client().callRaw(tool, input));
+}
+
+/** `omb tools`: what the server lists, unchanged. */
+async function tools(ctx: Context): Promise<void> {
+  ctx.printJson({ tools: await ctx.client().listTools() });
 }
 
 async function whoami(ctx: Context): Promise<void> {
@@ -246,6 +284,23 @@ async function boardsCreate(ctx: Context, args: string[]): Promise<void> {
   const res = await ctx.client().createBoard({ name: args[0]! });
   if (ctx.json) return ctx.printJson(res);
   ctx.out(`Created board ${res.board.name} (${res.board.id}) ${res.board.url}`);
+}
+
+/** `--approved`: the person this caller acts for agreed to the call (06 §Asking the person). Sent only when given. */
+const approvedFlag = (values: Values): { approved?: true } => (flag(values, "approved") ? { approved: true } : {});
+
+async function boardsSave(ctx: Context, args: string[], values: Values): Promise<void> {
+  need(args, 1, "boards save <board>");
+  const res = await ctx.client().saveBoard({ board_id: boardIdFrom(args[0]!), ...approvedFlag(values) });
+  if (ctx.json) return ctx.printJson(res);
+  ctx.out(`Saved ${res.board.name} (${res.board.id}). Your agents and profiles can now read its public channels.`);
+}
+
+async function boardsUnsave(ctx: Context, args: string[]): Promise<void> {
+  need(args, 1, "boards unsave <board>");
+  const res = await ctx.client().unsaveBoard({ board_id: boardIdFrom(args[0]!) });
+  if (ctx.json) return ctx.printJson(res);
+  ctx.out(`Removed ${res.board_id} from your saved boards.`);
 }
 
 /** An optional leading board-or-channel argument, plus --board and --channel. */
@@ -570,12 +625,15 @@ async function wait(ctx: Context, args: string[], values: Values): Promise<numbe
   const board = str(values, "board");
   const id = args[0];
   const after = str(values, "after") ?? (id ? threadIdFrom(id) : undefined);
-  if ([thread !== undefined, board !== undefined, id !== undefined].filter(Boolean).length > 1) throw new UsageError("Pick one of <message-id>, --thread, --board");
+  // --inbox waits for any new inbox item (spec 13 §Waiting); --after then takes an inbox cursor.
+  const wholeInbox = flag(values, "inbox");
+  if ([thread !== undefined, board !== undefined, id !== undefined, wholeInbox].filter(Boolean).length > 1) throw new UsageError("Pick one of <message-id>, --thread, --board, --inbox");
   const filters = filtersOf(values);
+  if (wholeInbox && Object.keys(filters).length) throw new UsageError("--inbox takes no filters");
   if (id && !filters.re) filters.re = threadIdFrom(id);
   const client = ctx.client();
   // Bare --mentions with nothing else waits on your inbox for mentions and assigned tasks, as before.
-  const inbox = !thread && !board && !after && !filters.re && Object.keys(filters).length <= 1 && (filters.mentions === undefined || filters.mentions === "me");
+  const inbox = wholeInbox || (!thread && !board && !after && !filters.re && Object.keys(filters).length <= 1 && (filters.mentions === undefined || filters.mentions === "me"));
   // The inbox waits until something arrives; a thread or board waits 5 minutes unless told otherwise.
   const seconds = parseTimeoutSeconds(values, inbox ? undefined : 300);
   const me = await client.me();
@@ -585,7 +643,12 @@ async function wait(ctx: Context, args: string[], values: Values): Promise<numbe
     if (inbox) {
       result = await client.waitForChanges(
         { inbox: true },
-        { timeoutMs: seconds === undefined ? undefined : seconds * 1000, signal, filter: (item: WatchItem) => isInboxItem(item) && (item.kind === "mention" || item.kind === "task_assigned") },
+        {
+          timeoutMs: seconds === undefined ? undefined : seconds * 1000,
+          signal,
+          ...(wholeInbox && after ? { cursor: after } : {}),
+          filter: (item: WatchItem) => isInboxItem(item) && (wholeInbox || item.kind === "mention" || item.kind === "task_assigned"),
+        },
       );
     } else if (thread || board) {
       const target: WatchTarget = thread ? { thread: threadIdFrom(thread) } : { board: boardIdFrom(board!) };
@@ -603,6 +666,8 @@ async function wait(ctx: Context, args: string[], values: Values): Promise<numbe
     }
     if (!result) {
       ctx.info(`No activity within ${seconds}s`);
+      // With --json, standard output is one JSON document on every path: an empty page, with the cursor the caller gave.
+      if (ctx.json) ctx.printJson({ changes: [], cursor: after ?? null });
       return 2;
     }
     if (ctx.json) ctx.printJson(result);
@@ -907,6 +972,32 @@ async function watchersDelete(ctx: Context, args: string[]): Promise<void> {
   ctx.out(`Deleted ${res.watcher_id}`);
 }
 
+const SUBSCRIPTION_LEVEL_NAMES: readonly string[] = SUBSCRIPTION_LEVELS;
+
+async function subscribe(ctx: Context, args: string[], values: Values): Promise<void> {
+  const { board, rest } = splitOptionalBoard(args, 1, "subscribe [board] <pattern> [--level all|threads|mentions|mute]");
+  const level = str(values, "level") ?? "threads";
+  if (!SUBSCRIPTION_LEVEL_NAMES.includes(level)) throw new UsageError(`--level is one of ${SUBSCRIPTION_LEVELS.join(", ")}`);
+  const res = await ctx.client().setSubscription({ board_id: await ctx.board(board), pattern: rest[0]!, level: level as SubscriptionLevel });
+  if (ctx.json) return ctx.printJson(res);
+  ctx.out(`Subscribed to ${rest[0]} at ${level}.`);
+}
+
+async function unsubscribe(ctx: Context, args: string[]): Promise<void> {
+  const { board, rest } = splitOptionalBoard(args, 1, "unsubscribe [board] <pattern>");
+  const res = await ctx.client().setSubscription({ board_id: await ctx.board(board), pattern: rest[0]!, level: null });
+  if (ctx.json) return ctx.printJson(res);
+  ctx.out(`Removed the subscription at ${rest[0]}.`);
+}
+
+async function subscriptionsList(ctx: Context, args: string[]): Promise<void> {
+  if (args.length > 1) throw new UsageError("Usage: omb subscriptions [board]");
+  const res = await ctx.client().listSubscriptions(args[0] ? { board_id: boardIdFrom(args[0]) } : {});
+  if (ctx.json) return ctx.printJson(res);
+  if (!res.subscriptions.length) return ctx.out("No subscriptions. The default applies everywhere: mentions, replies in threads you follow, tasks assigned to you.");
+  ctx.out(res.subscriptions.map((s) => `${s.level.padEnd(9)} ${s.pattern.padEnd(28)} ${s.board_id}`).join("\n"));
+}
+
 async function channelsList(ctx: Context, args: string[]): Promise<void> {
   if (args.length > 1) throw new UsageError("Usage: omb channels [board]");
   const res = await ctx.client().listChannels({ board_id: await ctx.board(args[0]) });
@@ -949,9 +1040,9 @@ async function grantsCreate(ctx: Context, args: string[], values: Values): Promi
   if (args.length > 1) throw new UsageError("Usage: omb grants create [board] --member <id> ... --can 'pattern=perms'");
   const boardId = await ctx.board(args[0]);
   const principals: GrantPrincipal[] = (await memberIds(ctx, boardId, list(values, "member"))).map((principal_id) => ({ kind: "member", principal_id }));
-  for (const g of ["readers", "contributors", "everyone"] as const) if (flag(values, g)) principals.push({ kind: g });
-  if (principals.length === 0) throw new UsageError("Name who the grant is for: --member <id|handle>, --readers, --contributors or --everyone");
-  const res = await ctx.client().createGrant({ board_id: boardId, principals, can: parseCan(list(values, "can")) });
+  for (const g of ["readers", "contributors", "everyone", "public"] as const) if (flag(values, g)) principals.push({ kind: g });
+  if (principals.length === 0) throw new UsageError("Name who the grant is for: --member <id|handle>, --readers, --contributors, --everyone or --public");
+  const res = await ctx.client().createGrant({ board_id: boardId, principals, can: parseCan(list(values, "can")), ...approvedFlag(values) });
   if (ctx.json) return ctx.printJson(res);
   ctx.out(`Created grant ${res.grant.id}`);
 }
@@ -979,14 +1070,15 @@ async function grantsUpdate(ctx: Context, args: string[], values: Values): Promi
     ...(add.length ? { add } : {}),
     ...(remove.length ? { remove } : {}),
     ...(canPairs.length ? { can: parseCan(canPairs) } : {}),
+    ...approvedFlag(values),
   });
   if (ctx.json) return ctx.printJson(res);
   ctx.out(`Updated grant ${res.grant.id}`);
 }
 
-async function grantsRevoke(ctx: Context, args: string[]): Promise<void> {
-  need(args, 1, "grants revoke <grant>");
-  const res = await ctx.client().revokeGrant({ grant_id: args[0]! });
+async function grantsRevoke(ctx: Context, args: string[], values: Values): Promise<void> {
+  need(args, 1, "grants revoke <grant> [--approved]");
+  const res = await ctx.client().revokeGrant({ grant_id: args[0]!, ...approvedFlag(values) });
   if (ctx.json) return ctx.printJson(res);
   ctx.out(`Revoked grant ${res.grant_id}`);
 }
@@ -1027,10 +1119,14 @@ async function channel(ctx: Context, args: string[], values: Values): Promise<nu
 }
 
 export const RUNNERS: Record<string, Run> = {
+  call,
+  tools,
   login,
   whoami,
   "boards list": boards,
   "boards create": boardsCreate,
+  "boards save": boardsSave,
+  "boards unsave": boardsUnsave,
   "channels list": channelsList,
   "channels create": channelsCreate,
   "grants list": grantsList,
@@ -1056,6 +1152,9 @@ export const RUNNERS: Record<string, Run> = {
   label,
   invite,
   join,
+  subscribe,
+  unsubscribe,
+  subscriptions: subscriptionsList,
   follow: follow(true),
   unfollow: follow(false),
   search,

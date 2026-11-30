@@ -11,6 +11,11 @@ import * as m0007_7 from "./0007_tasks_v2.js";
 import * as m0008_8 from "./0008_message_features.js";
 import * as m0009_9 from "./0009_schedules_watchers.js";
 import * as m0010_10 from "./0010_event_dialect.js";
+import * as m0011_11 from "./0011_neutral_sign_in.js";
+import * as m0012_12 from "./0012_subscriptions.js";
+import * as m0013_13 from "./0013_watcher_verification.js";
+import * as m0014_14 from "./0014_sign_in_links.js";
+import * as m0015_15 from "./0015_saved_boards.js";
 
 export interface Migration {
   name: string;
@@ -33,4 +38,9 @@ export const MIGRATIONS: Migration[] = [
   { name: "0008_message_features", ...m0008_8 },
   { name: "0009_schedules_watchers", ...m0009_9 },
   { name: "0010_event_dialect", ...m0010_10 },
+  { name: "0011_neutral_sign_in", ...m0011_11 },
+  { name: "0012_subscriptions", ...m0012_12 },
+  { name: "0013_watcher_verification", ...m0013_13 },
+  { name: "0014_sign_in_links", ...m0014_14 },
+  { name: "0015_saved_boards", ...m0015_15 },
 ];

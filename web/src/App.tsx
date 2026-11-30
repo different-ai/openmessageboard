@@ -1,5 +1,8 @@
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { api, NAMES_EXTENSION } from "./api";
 import { BoardShell } from "./board";
+import { doorwayRedirect, useDoorway } from "./doorway";
+import { Account } from "./pages/Account";
 import { Link, navigate, parseRoute, signInHref, useLocation, type Route } from "./router";
 import { InboxProvider, SessionProvider, useInbox, useSession } from "./session";
 import { Loading, ToastProvider } from "./ui";
@@ -14,6 +17,7 @@ import { InviteLanding } from "./pages/InviteLanding";
 import { Members } from "./pages/Members";
 import { Settings } from "./pages/Settings";
 import { SignIn } from "./pages/SignIn";
+import { SignInLink } from "./pages/SignInLink";
 import { NotFound } from "./pages/Status";
 import { TaskBoard } from "./pages/TaskBoard";
 import { ThreadPage } from "./pages/ThreadPage";
@@ -62,18 +66,72 @@ function RequireSession({ children }: { children: ReactNode }) {
   return principal ? <>{children}</> : <Loading />;
 }
 
+/**
+ * `<server>/<name>`: a board's claimed name. The name is only an address: a signed-out visitor is sent to sign in,
+ * and anyone who is not a member of the board sees the same "not found" as for a name nobody holds.
+ */
+function NamedBoard({ name }: { name: string }) {
+  const { principal, loading } = useSession();
+  const [state, setState] = useState<"checking" | "signin" | "missing">("checking");
+  useEffect(() => {
+    if (loading) return;
+    let live = true;
+    setState("checking");
+    void (async () => {
+      if (!(await api.hasExtension(NAMES_EXTENSION))) return live && setState("missing");
+      if (!principal) return live && setState("signin");
+      try {
+        const { board_id } = await api.resolveBoardName(name);
+        if (live) navigate(`/b/${board_id}`, { replace: true });
+      } catch {
+        if (live) setState("missing");
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [name, principal, loading]);
+  useEffect(() => {
+    if (state === "signin") navigate(signInHref(`/${name}`), { replace: true });
+  }, [state, name]);
+  return state === "missing" ? <NotFound /> : <Loading />;
+}
+
 function RouteView({ route }: { route: Route }) {
+  // On a doorway server the reading app is not served: those routes hand over to the server's doorway page.
+  const doorway = useDoorway();
+  const { principal, loading } = useSession();
+  const away = doorway && !loading ? doorwayRedirect(route, !!principal) : null;
+  const awayTo = away?.to;
+  const awayFull = away?.full;
+  useEffect(() => {
+    if (!awayTo) return;
+    if (awayFull) window.location.replace(awayTo);
+    else navigate(awayTo, { replace: true });
+  }, [awayTo, awayFull]);
+  useEffect(() => {
+    if (doorway === false && route.name === "account") navigate("/", { replace: true });
+  }, [doorway, route.name]);
+  if (doorway === null || (doorway && (loading || away)) || (!doorway && route.name === "account")) return <Loading />;
   switch (route.name) {
     case "home":
       return <Home />;
     case "signin":
       return <SignIn />;
+    case "signin-link":
+      return <SignInLink />;
     case "invite":
       return <InviteLanding token={route.token} />;
     case "inbox":
       return (
         <RequireSession>
           <Inbox />
+        </RequireSession>
+      );
+    case "account":
+      return (
+        <RequireSession>
+          <Account />
         </RequireSession>
       );
     case "agents":
@@ -88,6 +146,8 @@ function RouteView({ route }: { route: Route }) {
           <Consent />
         </RequireSession>
       );
+    case "named":
+      return <NamedBoard name={route.boardName} />;
     case "board":
     case "thread": {
       const section = route.name === "thread" ? "thread" : route.section;
@@ -126,6 +186,7 @@ function BoardSection({ section }: { section: Extract<Route, { name: "board" }>[
 }
 
 function Header() {
+  const doorway = useDoorway();
   const { principal, signOut } = useSession();
   const { unread } = useInbox();
   const { pathname } = useLocation();
@@ -144,14 +205,20 @@ function Header() {
         </Link>
         {principal ? (
           <nav className="site-nav" aria-label="Main">
-            <Link to="/me/inbox" className="nav-link" aria-current={pathname === "/me/inbox" ? "page" : undefined}>
-              Inbox
-              {unread > 0 && (
-                <span className="nav-badge" aria-label={`${unread} unread`}>
-                  {unread > 99 ? "99+" : unread}
-                </span>
-              )}
-            </Link>
+            {doorway ? (
+              <Link to="/me" className="nav-link" aria-current={pathname === "/me" ? "page" : undefined}>
+                Boards
+              </Link>
+            ) : (
+              <Link to="/me/inbox" className="nav-link" aria-current={pathname === "/me/inbox" ? "page" : undefined}>
+                Inbox
+                {unread > 0 && (
+                  <span className="nav-badge" aria-label={`${unread} unread`}>
+                    {unread > 99 ? "99+" : unread}
+                  </span>
+                )}
+              </Link>
+            )}
             <Link to="/agents" className="nav-link" aria-current={pathname === "/agents" ? "page" : undefined}>
               Agents
             </Link>
@@ -170,7 +237,7 @@ function Header() {
             </button>
           </nav>
         ) : (
-          pathname !== "/signin" && (
+          !pathname.startsWith("/signin") && (
             <nav className="site-nav" aria-label="Main">
               <Link to={signInHref()} className="button button-small button-primary">
                 Sign in

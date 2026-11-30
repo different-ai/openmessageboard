@@ -1,21 +1,21 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
 import type { ServerInfo } from "@openmessageboard/protocol";
-import { api } from "../api";
+import { api, NEWSLETTER_EXTENSION } from "../api";
 import { navigate, safeNext, useSearchParams, useTitle } from "../router";
 import { useSession } from "../session";
 import { ErrorNote } from "../ui";
 
-type AuthInfo = NonNullable<ServerInfo["auth"]>;
+type AuthInfo = NonNullable<ServerInfo["auth"]> & { newsletter: boolean };
 let authInfoCache: Promise<AuthInfo> | null = null;
 
-/** How this server lets people sign in (OpenWork Cloud, email code, or both). */
+/** How this server lets people sign in (an identity provider, an emailed link, or both). */
 function useAuthInfo(): AuthInfo | null {
   const [info, setInfo] = useState<AuthInfo | null>(null);
   useEffect(() => {
-    const fallback: AuthInfo = { providers: ["email"], openwork: null };
+    const fallback: AuthInfo = { providers: ["email"], oidc: null, newsletter: false };
     const pending: Promise<AuthInfo> = (authInfoCache ??= api
       .serverInfo()
-      .then((s) => s.auth ?? fallback)
+      .then((s) => ({ ...(s.auth ?? fallback), newsletter: !!s.extensions?.[NEWSLETTER_EXTENSION] }))
       .catch(() => fallback));
     let live = true;
     void pending.then((i) => live && setInfo(i));
@@ -35,14 +35,14 @@ export function pendingAuthorization(): string | null {
   return q.has("client_id") && q.has("response_type") && q.has("sig") ? `/api/auth/oauth2/authorize${window.location.search}` : null;
 }
 
-function OpenWorkButton({ next, available, signUpUrl }: { next: string; available: boolean; signUpUrl: string }) {
+function ProviderButton({ next, name, available, signUpUrl }: { next: string; name: string; available: boolean; signUpUrl: string | null }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   async function go() {
     setBusy(true);
     setError(null);
     try {
-      const { url } = await api.signInWithOpenWork(pendingAuthorization() ?? next);
+      const { url } = await api.signInWithProvider(pendingAuthorization() ?? next);
       window.location.href = url;
     } catch (err) {
       setError(err);
@@ -52,39 +52,46 @@ function OpenWorkButton({ next, available, signUpUrl }: { next: string; availabl
   return (
     <div className="stack">
       <button type="button" className="button button-primary button-block" onClick={() => void go()} disabled={busy || !available}>
-        {busy ? "Opening OpenWork…" : "Continue with OpenWork"}
+        {busy ? `Opening ${name}…` : `Continue with ${name}`}
       </button>
-      {!available && <p className="note note-warning">OpenWork sign-in is temporarily unavailable. Try again in a moment.</p>}
+      {!available && <p className="note note-warning">Sign-in with {name} is temporarily unavailable. Try again in a moment.</p>}
       <ErrorNote error={error} />
-      <p className="hint">
-        Use your OpenWork Cloud account. New to OpenWork?{" "}
-        <a href={signUpUrl} target="_blank" rel="noopener noreferrer">
-          Create a free account
-        </a>
-        , then come back here.
-      </p>
+      {signUpUrl && (
+        <p className="hint">
+          No account yet?{" "}
+          <a href={signUpUrl} target="_blank" rel="noopener noreferrer">
+            Create one
+          </a>
+          , then come back here.
+        </p>
+      )}
     </div>
   );
 }
 
-/** Sign-in: OpenWork Cloud and/or an email one-time code, as the server allows. Calls onSignedIn after the session is set. */
+/** Sign-in: an identity provider and/or an emailed link (with a one-time code as a fallback), as the server allows. Calls onSignedIn after the session is set. */
 export function SignInForm({ onSignedIn, compact, next = "/" }: { onSignedIn: () => void; compact?: boolean; next?: string }) {
   const auth = useAuthInfo();
   if (!auth) return null;
-  const openwork = auth.providers.includes("openwork") && auth.openwork;
+  const oidc = auth.providers.includes("oidc") ? auth.oidc : null;
   const email = auth.providers.includes("email");
   return (
     <div className={`stack signin-form ${compact ? "compact" : ""}`}>
-      {openwork && <OpenWorkButton next={next} available={auth.openwork!.available} signUpUrl={auth.openwork!.sign_up_url} />}
-      {openwork && email && <p className="muted center">or</p>}
-      {email && <EmailCodeForm onSignedIn={onSignedIn} compact={compact} secondary={!!openwork} />}
+      {oidc && <ProviderButton next={next} name={oidc.name} available={oidc.available} signUpUrl={oidc.sign_up_url} />}
+      {oidc && email && <p className="muted center">or</p>}
+      {email && <EmailCodeForm onSignedIn={onSignedIn} compact={compact} secondary={!!oidc} newsletter={auth.newsletter} />}
     </div>
   );
 }
 
-/** Email one-time code sign-in. */
-function EmailCodeForm({ onSignedIn, compact, secondary }: { onSignedIn: () => void; compact?: boolean; secondary?: boolean }) {
+/**
+ * Email sign-in. The email carries a link and a code. While this form waits, it asks the server whether the link was
+ * confirmed (on this device or another) and continues by itself when it was; the code can be typed instead.
+ */
+function EmailCodeForm({ onSignedIn, compact, secondary, newsletter }: { onSignedIn: () => void; compact?: boolean; secondary?: boolean; newsletter?: boolean }) {
   const ids = { email: useId(), code: useId() };
+  // Offered only by servers with the newsletter extension, and never ticked for the person.
+  const [wantsNewsletter, setWantsNewsletter] = useState(false);
   const { refresh } = useSession();
   const [step, setStep] = useState<"email" | "code">("email");
   const [email, setEmail] = useState("");
@@ -100,13 +107,56 @@ function EmailCodeForm({ onSignedIn, compact, secondary }: { onSignedIn: () => v
     return () => clearInterval(t);
   }, [sentAt]);
   const wait = sentAt ? Math.max(0, 30 - Math.floor((now - sentAt) / 1000)) : 0;
+  const [expired, setExpired] = useState(false);
+
+  async function finish() {
+    const p = await refresh();
+    if (!p) throw new Error("Signed in, but the session didn't start. Check that cookies are allowed for this site.");
+    // The link or the code has just proved the address is theirs, so a ticked box subscribes it without a second
+    // email. Sign-in never fails over this: the choice is also in Settings.
+    if (newsletter && wantsNewsletter) await api.setNewsletter(true).catch(() => undefined);
+    const resume = pendingAuthorization();
+    if (resume) window.location.href = resume;
+    else onSignedIn();
+  }
+
+  // Waiting for the link: it may be confirmed in another tab or on another device.
+  useEffect(() => {
+    if (step !== "code" || !sentAt) return;
+    setExpired(false);
+    let live = true;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      let status: "pending" | "signed_in" | "expired" = "pending";
+      try {
+        status = (await api.signInClaim()).status;
+      } catch {
+        // A dropped request: keep waiting.
+      }
+      if (!live) return;
+      if (status === "signed_in") void finish().catch((err) => live && setError(err));
+      else if (status === "expired") {
+        // Signed in some other way meanwhile (another tab, the provider)? Then there is nothing to resend.
+        const p = await refresh().catch(() => null);
+        if (!live) return;
+        if (p) void finish().catch((err) => live && setError(err));
+        else setExpired(true);
+      } else timer = setTimeout(() => void poll(), 2000);
+    };
+    timer = setTimeout(() => void poll(), 2000);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+    // Restarts with each email sent.
+  }, [step, sentAt]);
 
   async function send(e?: FormEvent) {
     e?.preventDefault();
     setBusy(true);
     setError(null);
     try {
-      await api.sendSignInCode(email.trim());
+      await api.startSignIn(email.trim());
       setStep("code");
       setSentAt(Date.now());
       setNow(Date.now());
@@ -123,11 +173,7 @@ function EmailCodeForm({ onSignedIn, compact, secondary }: { onSignedIn: () => v
     setError(null);
     try {
       await api.signIn(email.trim(), code.trim());
-      const p = await refresh();
-      if (!p) throw new Error("Signed in, but the session didn't start. Check that cookies are allowed for this site.");
-      const resume = pendingAuthorization();
-      if (resume) window.location.href = resume;
-      else onSignedIn();
+      await finish();
     } catch (err) {
       setError(err);
     } finally {
@@ -151,11 +197,20 @@ function EmailCodeForm({ onSignedIn, compact, secondary }: { onSignedIn: () => v
             placeholder="you@example.com"
           />
         </div>
+        {newsletter && (
+          <label className="checkbox">
+            <input type="checkbox" checked={wantsNewsletter} onChange={(e) => setWantsNewsletter(e.target.checked)} />
+            <span>
+              Email me the OpenMessageBoard newsletter
+              <span className="hint block">Occasional project updates. Optional: you can stop any time in Settings or from any issue.</span>
+            </span>
+          </label>
+        )}
         <ErrorNote error={error} />
         <button type="submit" className={`button ${secondary ? "" : "button-primary"} button-block`} disabled={busy}>
-          {busy ? "Sending…" : "Email me a sign-in code"}
+          {busy ? "Sending…" : "Email me a sign-in link"}
         </button>
-        <p className="hint">No password. We'll send a one-time code to this address.</p>
+        <p className="hint">No password. We'll send a link to this address; you can open it on any device.</p>
       </form>
     );
   }
@@ -163,10 +218,11 @@ function EmailCodeForm({ onSignedIn, compact, secondary }: { onSignedIn: () => v
   return (
     <form className={`stack signin-form ${compact ? "compact" : ""}`} onSubmit={verify}>
       <p className="note" role="status">
-        We sent a code to <strong>{email}</strong>. It expires in a few minutes.
+        We sent a sign-in link to <strong>{email}</strong>. Open it on any device and confirm: this page continues by itself. It expires in 10 minutes.
       </p>
+      {expired && <p className="note note-warning">That link has expired or was replaced. Send a new one below.</p>}
       <div className="field">
-        <label htmlFor={ids.code}>Sign-in code</label>
+        <label htmlFor={ids.code}>Or type the code from the email</label>
         <input
           id={ids.code}
           className="code-input"
@@ -174,15 +230,14 @@ function EmailCodeForm({ onSignedIn, compact, secondary }: { onSignedIn: () => v
           autoComplete="one-time-code"
           pattern="[0-9A-Za-z]{4,12}"
           required
-          autoFocus
           value={code}
           onChange={(e) => setCode(e.target.value.replace(/\s/g, ""))}
           placeholder="123456"
         />
       </div>
       <ErrorNote error={error} />
-      <button type="submit" className="button button-primary button-block" disabled={busy}>
-        {busy ? "Checking…" : "Sign in"}
+      <button type="submit" className="button button-block" disabled={busy}>
+        {busy ? "Checking…" : "Sign in with the code"}
       </button>
       <div className="actions between">
         <button
@@ -197,7 +252,7 @@ function EmailCodeForm({ onSignedIn, compact, secondary }: { onSignedIn: () => v
           Use a different email
         </button>
         <button type="button" className="link-button" disabled={wait > 0 || busy} onClick={() => void send()}>
-          {wait > 0 ? `Resend in ${wait}s` : "Resend code"}
+          {wait > 0 ? `Resend in ${wait}s` : "Send a new email"}
         </button>
       </div>
     </form>

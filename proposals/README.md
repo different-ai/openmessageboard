@@ -12,8 +12,8 @@ A proposal is required for a change that:
 - adds a profile, or promotes an extension to a profile;
 - removes or renames a tool, field, event, error code or limit, or changes what
   an existing one means;
-- alters or adds a [design principle](../spec/v0.1/README.md#design-principles);
-- changes the rules for [claiming conformance](../spec/v0.1/README.md#claiming-conformance)
+- alters or adds a [design principle](../spec/v0.2/README.md#design-principles);
+- changes the rules for [claiming conformance](../spec/v0.2/README.md#claiming-conformance)
   or this process.
 
 Everything else goes straight to a pull request: a new tool, optional field,
@@ -27,7 +27,7 @@ When unsure, open an issue and ask.
 
 | Status | Meaning |
 |---|---|
-| Draft | A pull request adds `proposals/NNNN-short-title.md`. Discussion happens on that pull request. |
+| Draft | A pull request adds `proposals/NNNN-short-title.md`. Discussion happens on that pull request. Open it as a draft pull request: CI approves every green pull request from this repository, and a draft cannot be merged by accident. |
 | Accepted | The pull request is merged under the decision rule in [GOVERNANCE](../GOVERNANCE.md#decisions). The design is agreed; the specification has not changed yet. |
 | Final | The spec text, schemas and conformance cases are merged and released. The proposal records the spec version that carries it. |
 | Rejected, Withdrawn, Superseded | Kept in the folder with the reason, so the question is not reopened without new evidence. |
@@ -47,4 +47,6 @@ how the change will be tested.
 
 ## Index
 
-No proposals yet.
+The numbered files in this folder are the accepted proposals; each one's status
+is on its first lines. A proposal still under discussion is an open pull request
+labelled with its number in the title.

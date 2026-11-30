@@ -6,7 +6,7 @@ import type { CaseDef, Ctx } from "../harness.ts";
 import { CLIENT_INFO, rawRpc, type RpcOutcome } from "../http.ts";
 import type { McpSession } from "../mcp.ts";
 import { entryByRef, schemaShape, toJsonSchema } from "../schemagen/build.ts";
-import { sleep } from "../util.ts";
+import { newKey, sleep } from "../util.ts";
 import { expiryScenario } from "./expiry.ts";
 import { mayaOnOwnerBoard, ownerBoard, reply, sharedThread, startThread } from "./helpers.ts";
 
@@ -33,7 +33,7 @@ function checkOccurrence(o: Occurrence, name: EventName, where: string): void {
   check(typeof o.eventId === "string" && /^[A-Za-z0-9_-]+$/.test(o.eventId), `${where}: eventId must be a string of [A-Za-z0-9_-] (usable as webhook-id)`);
   check(!Number.isNaN(Date.parse(o.timestamp)), `${where}: timestamp must be an ISO 8601 instant`);
   const parsed = EVENT_DEFINITIONS[name].payload.safeParse(o.data);
-  check(parsed.success, `${where}: data does not match schemas/v0.1/events/${name}.payload.json: ${parsed.error?.issues.slice(0, 4).map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
+  check(parsed.success, `${where}: data does not match schemas/v0.2/events/${name}.payload.json: ${parsed.error?.issues.slice(0, 4).map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
 }
 
 /** Polls until `match` finds an occurrence or `timeoutMs` passes; returns all occurrences seen and the last cursor. */
@@ -97,7 +97,7 @@ export const eventCases: CaseDef[] = [
         for (const [part, schema] of [["arguments", e.inputSchema], ["payload", e.payloadSchema]] as const) {
           const ours = schemaShape(toJsonSchema(entryByRef(`events/${e.name}.${part}`)!));
           const theirs = schemaShape(schema);
-          check(JSON.stringify(ours) === JSON.stringify(theirs), `${e.name} ${part} schema differs from schemas/v0.1: properties [${theirs.properties}] required [${theirs.required}] vs [${ours.properties}] required [${ours.required}]`);
+          check(JSON.stringify(ours) === JSON.stringify(theirs), `${e.name} ${part} schema differs from schemas/v0.2: properties [${theirs.properties}] required [${theirs.required}] vs [${ours.properties}] required [${ours.required}]`);
         }
       }
     },
@@ -143,6 +143,31 @@ export const eventCases: CaseDef[] = [
     },
   },
   {
+    id: "events.inbox-subscription",
+    profile: "events",
+    title: "A thread in a subscribed channel is delivered as inbox.item_created with kind thread",
+    covers: ["R03-52"],
+    async run(ctx) {
+      const board = await mayaOnOwnerBoard(ctx);
+      const owner = await ctx.session("owner");
+      const maya = await ctx.session("maya");
+      const channel = `sub-events-${ctx.runId}`;
+      await maya.ok("set_subscription", { board_id: board, pattern: channel, level: "threads" });
+      try {
+        const start = pollResult(await maya.rpc("events/poll", { name: "inbox.item_created", arguments: {}, cursor: null }), "inbox poll from now");
+        const t = await owner.ok("start_thread", { board_id: board, channel, title: `Subscribed over Events ${ctx.runId}`, body: "For a subscriber.", idempotency_key: newKey() });
+        const match = (o: Occurrence) => (o.data as { message?: { id?: string } | null }).message?.id === t.message.id;
+        const got = await pollUntil(maya, "inbox.item_created", {}, start.cursor, match);
+        const occ = got.seen.find(match);
+        check(occ, "inbox.item_created did not return the new thread in a subscribed channel");
+        checkOccurrence(occ, "inbox.item_created", "inbox.item_created");
+        check((occ.data as { kind?: string }).kind === "thread", `the occurrence's kind must be thread, got ${(occ.data as { kind?: string }).kind}`);
+      } finally {
+        await maya.ok("set_subscription", { board_id: board, pattern: channel, level: null }).catch(() => undefined);
+      }
+    },
+  },
+  {
     id: "events.poll-access",
     profile: "events",
     title: "Polling a board you cannot read fails with -32024, the same for unknown boards",
@@ -164,7 +189,7 @@ export const eventCases: CaseDef[] = [
     id: "events.webhook",
     profile: "events",
     title: "Webhook subscribe: verification challenge, Standard Webhooks signed delivery, refresh and unsubscribe",
-    covers: ["R06-35", "R06-36", "R06-38", "R06-39"],
+    covers: ["R06-35", "R06-36", "R06-38", "R06-39", "R14-02"],
     async run(ctx) {
       const t = await sharedThread(ctx);
       const owner = await ctx.session("owner");
@@ -207,10 +232,55 @@ export const eventCases: CaseDef[] = [
     },
   },
   {
+    id: "events.webhook-url-credentials",
+    profile: "events",
+    title: "A callback URL that carries credentials is refused, and nothing is sent to it",
+    covers: ["R14-01"],
+    async run(ctx) {
+      const board = await mayaOnOwnerBoard(ctx);
+      const maya = await ctx.session("maya");
+      const ep = (await ctx.receiver()).endpoint("echo");
+      const withCredentials = ep.url.replace("http://", "http://user:secret@");
+      const r = await subscribe(maya, "board.message_created", { board_id: board }, withCredentials, ep.secret);
+      check(r.error, "events/subscribe accepted a callback URL with credentials in it");
+      check(r.error.code === -32602, `JSON-RPC code ${r.error.code}, expected -32602`);
+      check(ep.deliveries.length === 0, "the server called a URL it should have refused");
+    },
+  },
+  {
+    id: "events.webhook-slow-receiver",
+    profile: "events",
+    title: "A receiver that answers after 7 seconds is accepted: the delivery is not sent again",
+    covers: ["R14-07"],
+    timeoutMs: 60_000,
+    async run(ctx) {
+      const t = await sharedThread(ctx);
+      const owner = await ctx.session("owner");
+      const maya = await ctx.session("maya");
+      const args = { board_id: t.boardId, thread_id: t.threadId };
+      const ep = (await ctx.receiver()).endpoint("echo");
+      const r = await subscribe(maya, "board.message_created", args, ep.url, ep.secret);
+      check(r.result, `events/subscribe failed: ${JSON.stringify(r.error)}`);
+      try {
+        ep.delayMs = 7000;
+        const posted = await reply(owner, t.threadId, "For a slow receiver.");
+        const first = await ep.waitFor((d) => d.body?.eventId === posted.message.id, 10_000);
+        check(first, "no delivery for the new message within 10 s");
+        // The answer arrives 7 s after the request. A sender that gave up before 10 s would send it again within a few seconds.
+        await sleep(13_000);
+        const sent = ep.deliveries.filter((d) => d.body?.eventId === posted.message.id);
+        check(sent.length === 1, `the delivery was sent ${sent.length} times; a 7-second answer is within the 10-second timeout`);
+      } finally {
+        ep.delayMs = 0;
+        await maya.rpc("events/unsubscribe", { name: "board.message_created", arguments: args, delivery: { url: ep.url } });
+      }
+    },
+  },
+  {
     id: "events.webhook-challenge-failure",
     profile: "events",
     title: "A callback that fails the challenge is refused with -32027 challenge_failed",
-    covers: ["R06-37"],
+    covers: ["R06-37", "R14-04"],
     async run(ctx) {
       const board = await mayaOnOwnerBoard(ctx);
       const maya = await ctx.session("maya");
@@ -227,7 +297,7 @@ export const eventCases: CaseDef[] = [
     id: "events.webhook-refused-addresses",
     profile: "events",
     title: "Private, link-local, metadata and non-HTTPS callbacks and invalid secrets are refused",
-    covers: ["R06-32", "R06-33", "R06-34", "R10-09", "R10-10"],
+    covers: ["R06-32", "R06-33", "R06-34", "R10-09", "R10-10", "R14-01"],
     async run(ctx) {
       const board = await mayaOnOwnerBoard(ctx);
       const maya = await ctx.session("maya");
@@ -260,7 +330,7 @@ export const eventCases: CaseDef[] = [
     id: "events.webhook-terminated",
     profile: "events",
     title: "When access ends, the webhook gets a signed terminated envelope and nothing further",
-    covers: ["R02-35", "R06-40"],
+    covers: ["R02-35", "R06-40", "R14-09"],
     timeoutMs: 150_000,
     async run(ctx) {
       const f = await expiryScenario(ctx);

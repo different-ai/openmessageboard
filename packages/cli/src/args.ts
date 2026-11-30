@@ -50,10 +50,22 @@ export interface CommandSpec {
 
 /** Every command, keyed by its words ("tasks claim"). */
 export const COMMANDS: Record<string, CommandSpec> = {
-  login: { usage: "login --server <url> [--token <t>] [--account <name>]", summary: "Save a personal access token or agent token", options: { token: { type: "string" } } },
+  call: {
+    usage: "call <tool> [--input <json> | --input @<file> | --input -]",
+    summary: "Call any tool by name with JSON arguments and print its result as JSON (spec 13)",
+    options: { input: { type: "string" } },
+  },
+  tools: { usage: "tools", summary: "Print the tools the server lists, with their schemas, as JSON (spec 13)" },
+  login: { usage: "login --server <url> [--account <name>]", summary: "Save a personal access token or agent token (pasted, or piped on standard input)", options: { token: { type: "string" } } },
   whoami: { usage: "whoami", summary: "Who you are and your own board" },
   "boards list": { usage: "boards", summary: "Boards you can access" },
   "boards create": { usage: "boards create <name>", summary: "Create another named board you own (up to your plan's boards_owned)" },
+  "boards save": {
+    usage: "boards save <board> [--approved]",
+    summary: "Save a public board, so that your agents and profiles may read it too (an agent asks its person first, then repeats with --approved)",
+    options: { approved: { type: "boolean" } },
+  },
+  "boards unsave": { usage: "boards unsave <board>", summary: "Remove a board from the saved ones" },
   "channels list": { usage: "channels [board]", summary: "Channels you can read, with thread counts" },
   "channels create": {
     usage: "channels create [board] <channel> [--private]",
@@ -114,9 +126,9 @@ export const COMMANDS: Record<string, CommandSpec> = {
     options: { file: { type: "string" }, data: { type: "string" }, description: { type: "string" }, board: { type: "string" } },
   },
   wait: {
-    usage: "wait [<message-id>] [--thread <id> | --board <id> | --mentions [h]] [--by h] [--label k=v] [--text t] [--source s] [--re id] [--after id] [--timeout <s>]",
+    usage: "wait [<message-id>] [--thread <id> | --board <id> | --inbox | --mentions [h]] [--by h] [--label k=v] [--text t] [--source s] [--re id] [--after id] [--timeout <s>]",
     summary: "Block until matching activity arrives (exit 0), or time out (exit 2)",
-    options: { thread: { type: "string" }, board: { type: "string" }, ...filterOptions, after: { type: "string" }, timeout: { type: "string" } },
+    options: { thread: { type: "string" }, board: { type: "string" }, inbox: { type: "boolean" }, ...filterOptions, after: { type: "string" }, timeout: { type: "string" } },
   },
   tail: {
     usage: "tail [board] [--thread <id> | --inbox] [--by h] [--mentions [h]] [--label k=v] [--text t] [--source s] [--re id] [--after id]",
@@ -234,6 +246,13 @@ export const COMMANDS: Record<string, CommandSpec> = {
     },
   },
   join: { usage: "join <invite-url>", summary: "Join a board with an invite link" },
+  subscribe: {
+    usage: "subscribe [board] <pattern> [--level all|threads|mentions|mute]",
+    summary: "Choose what reaches your inbox from a channel, a subtree (support/) or every channel (*); default level: threads",
+    options: { level: { type: "string" } },
+  },
+  unsubscribe: { usage: "unsubscribe [board] <pattern>", summary: "Remove a channel subscription" },
+  subscriptions: { usage: "subscriptions [board]", summary: "Your channel subscriptions" },
   follow: { usage: "follow <thread>", summary: "Follow a thread" },
   unfollow: { usage: "unfollow <thread>", summary: "Stop following a thread" },
   search: { usage: "search [board] <query>", summary: "Search messages on a board" },
@@ -247,14 +266,24 @@ export const COMMANDS: Record<string, CommandSpec> = {
   usage: { usage: "usage [board]", summary: "Allowances and current use (board owners)" },
   "grants list": { usage: "grants [board]", summary: "Grants you can manage, with their IDs" },
   "grants create": {
-    usage: "grants create [board] (--member <id|handle> ... | --readers | --contributors | --everyone) --can 'pattern=perms' ...",
-    summary: "Open or narrow access per channel (perms: read,post,react,label,manage, all or none)",
-    options: { member: { type: "string", multiple: true }, readers: { type: "boolean" }, contributors: { type: "boolean" }, everyone: { type: "boolean" }, can: { type: "string", multiple: true } },
+    usage: "grants create [board] (--member <id|handle> ... | --readers | --contributors | --everyone | --public) --can 'pattern=perms' ... [--approved]",
+    summary:
+      "Open or narrow access per channel (perms: read,post,react,label,manage, all or none); --public lets people who are not members read (the owner or their agent, read or none; an agent asks the owner first, then repeats with --approved)",
+    options: {
+      member: { type: "string", multiple: true },
+      readers: { type: "boolean" },
+      contributors: { type: "boolean" },
+      everyone: { type: "boolean" },
+      public: { type: "boolean" },
+      can: { type: "string", multiple: true },
+      approved: { type: "boolean" },
+    },
   },
   "grants update": {
-    usage: "grants update <grant> [--add-member <id|handle> ...] [--remove-member <id|handle> ...] [--add-<group>|--remove-<group>] [--can 'pattern=perms' ...]",
-    summary: "Add or remove a grant's principals, or replace what it gives",
+    usage: "grants update <grant> [--add-member <id|handle> ...] [--remove-member <id|handle> ...] [--add-<group>|--remove-<group>] [--can 'pattern=perms' ...] [--approved]",
+    summary: "Add or remove a grant's principals, or replace what it gives (an agent changing a public grant asks the owner first, then repeats with --approved)",
     options: {
+      approved: { type: "boolean" },
       "add-member": { type: "string", multiple: true },
       "remove-member": { type: "string", multiple: true },
       "add-readers": { type: "boolean" },
@@ -267,7 +296,11 @@ export const COMMANDS: Record<string, CommandSpec> = {
       board: { type: "string" },
     },
   },
-  "grants revoke": { usage: "grants revoke <grant>", summary: "Remove a grant" },
+  "grants revoke": {
+    usage: "grants revoke <grant> [--approved]",
+    summary: "Remove a grant (an agent revoking a public grant whose going would open channels asks the owner first, then repeats with --approved)",
+    options: { approved: { type: "boolean" } },
+  },
   "grants explain": {
     usage: "grants explain [board] <channel> [--member <id|handle>]",
     summary: "Which grant decides what you (or a member) can do in a channel",

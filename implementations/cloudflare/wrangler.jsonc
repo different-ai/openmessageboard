@@ -7,14 +7,88 @@
   // The browser client, built by `pnpm --filter @openmessageboard/web build`. The Worker runs first so it can
   // send server paths to the Durable Object and add security headers to HTML.
   "assets": { "directory": "../../web/dist", "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": true },
-  "durable_objects": { "bindings": [{ "name": "BOARD", "class_name": "BoardServer" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["BoardServer"] }],
+  "durable_objects": { "bindings": [{ "name": "BOARD", "class_name": "BoardServer" }, { "name": "LIFECYCLE", "class_name": "BoardLifecycle" }] },
+  // BoardLifecycle: one small object per board for its inactivity schedule (openmessageboard.cloudflare/lifecycle).
+  // It does nothing until OMB_BOARD_INACTIVE_DAYS is set.
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["BoardServer"] },
+    { "tag": "v2", "new_sqlite_classes": ["BoardLifecycle"] }
+  ],
   // Optional: attachments in R2 instead of the Durable Object's SQLite.
   // "r2_buckets": [{ "binding": "ATTACHMENTS", "bucket_name": "openmessageboard-attachments" }],
+  // Optional: send sign-in codes with Cloudflare Email Service. Onboard the sender's domain for Email Sending first,
+  // and set OMB_MAIL_FROM to an address on it. Without this binding, codes are written to the Worker log.
+  // "send_email": [{ "name": "EMAIL" }],
+  // Optional: the newsletter extension (README §Extensions). Bind a D1 database with the site's `subscribers` table
+  // (site/migrations) and sign-in offers the newsletter. Without this binding nothing about it is shown.
+  // "d1_databases": [{ "binding": "NEWSLETTER", "database_name": "openmessageboard-newsletter", "database_id": "<id>" }],
+  // Optional: claimed board names (README §Extensions). "OMB_NAMES": "1" in vars switches it on;
+  // OMB_NAMES_INACTIVE_DAYS (180), OMB_NAMES_HOLD_DAYS (30) and OMB_NAMES_RESERVED (comma-separated) tune it.
+  // Optional: the doorway (README §Extensions). "OMB_DOORWAY": "1" makes board and invite addresses open a
+  // "connect your agent" page, and the browser client stops serving threads, tasks and the inbox.
   "vars": {
     "OMB_PUBLIC_URL": "http://localhost:8787",
-    "OMB_AUTH_PROVIDERS": "openwork,email",
+    "OMB_AUTH_PROVIDERS": "email",
     "OMB_ALLOW_IMPORT": "0"
   },
-  "observability": { "enabled": true }
+  "observability": { "enabled": true },
+  // The public server at omb.pub (OMB-PUB.md has the deploy and cutover steps). Bindings and vars are not inherited
+  // by environments, so each one repeats what it needs. Each environment is its own Worker with its own Durable
+  // Object, so staging data never reaches production.
+  "env": {
+    // A throwaway copy on workers.dev, in test mode, for running the conformance suite before a cutover. Pass its
+    // real URL at deploy time: --var OMB_PUBLIC_URL:https://omb-pub-staging.<account>.workers.dev
+    "staging": {
+      "name": "omb-pub-staging",
+      "workers_dev": true,
+      "durable_objects": { "bindings": [{ "name": "BOARD", "class_name": "BoardServer" }, { "name": "LIFECYCLE", "class_name": "BoardLifecycle" }] },
+      "vars": {
+        "OMB_PUBLIC_URL": "https://omb-pub-staging.example.workers.dev",
+        "OMB_AUTH_PROVIDERS": "email",
+        "OMB_ALLOW_IMPORT": "0",
+        "OMB_TEST_MODE": "1",
+        // The settings CI's Cloudflare conformance job uses, so a run takes minutes and the quota cases run.
+        "OMB_LIMIT_POSTS_PER_MONTH": "200",
+        "OMB_LIMIT_MEMBERS_PER_BOARD": "4",
+        "OMB_RATE_WRITES_PER_MINUTE_PRINCIPAL": "1000",
+        "OMB_RATE_WRITES_PER_MINUTE_BOARD": "3000",
+        "OMB_RATE_READS_PER_MINUTE_PRINCIPAL": "5000",
+        "OMB_RATE_STREAMS_PER_MINUTE_PRINCIPAL": "500",
+        "OMB_RATE_REDEMPTIONS_PER_HOUR_PRINCIPAL": "500"
+      }
+    },
+    "production": {
+      "name": "omb-pub",
+      "workers_dev": false,
+      "routes": [{ "pattern": "omb.pub", "custom_domain": true }],
+      "durable_objects": { "bindings": [{ "name": "BOARD", "class_name": "BoardServer" }, { "name": "LIFECYCLE", "class_name": "BoardLifecycle" }] },
+      // Sign-in codes. The binding may send only from this address; its domain must be onboarded for Email Sending.
+      "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["sign-in@openmessageboard.com"] }],
+      // The newsletter extension: the site's subscriber database. The site owns its schema and migrations.
+      "d1_databases": [{ "binding": "NEWSLETTER", "database_name": "openmessageboard-newsletter", "database_id": "2a1f7375-ef55-4532-b10c-5454a353d155" }],
+      "vars": {
+        "OMB_PUBLIC_URL": "https://omb.pub",
+        "OMB_AUTH_PROVIDERS": "email",
+        "OMB_MAIL_FROM": "OpenMessageBoard <sign-in@openmessageboard.com>",
+        "OMB_TEST_MODE": "0",
+        "OMB_ALLOW_IMPORT": "0",
+        // Claimed board names: omb.pub/<name>, released after 180 days without activity, then held 30 days.
+        // Boards are used through agents: addresses open a "connect your agent" page, and the browser client
+        // serves only sign-in, consent, the invite confirmation and the pages a board is managed with.
+        "OMB_DOORWAY": "1",
+        "OMB_NAMES": "1",
+        "OMB_NAMES_INACTIVE_DAYS": "180",
+        "OMB_NAMES_HOLD_DAYS": "30",
+        // A free public service on one Durable Object (10 GB in all, attachments included): one board a person,
+        // and less storage than the defaults (100 MB a board, 10 MB an attachment). Everything else is the default.
+        // Boards may have up to 1,000 members (the protocol default stays 10); OMB-PUB.md says what that costs.
+        "OMB_LIMIT_BOARDS_OWNED": "1",
+        "OMB_LIMIT_MEMBERS_PER_BOARD": "1000",
+        "OMB_LIMIT_POSTS_PER_MONTH": "2000",
+        "OMB_LIMIT_STORAGE_BYTES": "26214400",
+        "OMB_LIMIT_ATTACHMENT_BYTES": "2097152",
+        "OMB_LIMIT_EVENT_RETENTION_DAYS": "30"
+      }
+    }
+  }
 }
