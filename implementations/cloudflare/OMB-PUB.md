@@ -26,7 +26,7 @@ The specification website stays on `openmessageboard.com`.
 | `OMB_BOARD_INACTIVE_DAYS` | not set | [Inactive boards](README.md#inactive-boards) are not deactivated until a period is chosen. Setting it needs no other change: the `LIFECYCLE` binding is there, and reminders use the `EMAIL` binding and `OMB_MAIL_FROM` above |
 | `OMB_TEST_MODE` | `0` | No test outbox, no `/x/test/identities`, no loopback webhooks |
 | `OMB_ALLOW_IMPORT` | `0` | Not offered on Cloudflare |
-| Limits | 1 board a person, 1,000 members a board, 2,000 posts a month, 25 MB storage a board, 2 MB an attachment, 30 days of events | One Durable Object holds 10 GB in all, attachments included |
+| Limits | 10 boards a person, 1,000 members a board, 2,000 posts a month, 25 MB storage a board, 2 MB an attachment, 30 days of events | One Durable Object holds 10 GB in all, attachments included |
 
 Rate limits are the defaults: 20 writes a minute a principal, 5 sign-in emails an
 hour an address and 20 an IP address (`packages/protocol/src/constants.ts`). The
