@@ -171,7 +171,13 @@ export function resolveFilter(ctx: AppContext, actor: Actor, boardId: string, in
       if (!LABEL_KEY_PATTERN.test(k)) throw invalid(`Label key "${k}" must be lowercase letters, digits, '.', '_' or '-' (up to 32)`);
       if (typeof v !== "string" || v.length === 0) throw invalid(`Label "${k}" needs a value`);
     }
-    if (entries.length) f.labels = entries.map(([k, v]) => [k, [...new Set(v.split("|").filter(Boolean))]]);
+    if (entries.length) {
+      f.labels = entries.map(([k, v]) => {
+        const values = [...new Set(v.split("|").filter(Boolean))];
+        if (values.length === 0) throw invalid(`Label "${k}" needs a value`);
+        return [k, values];
+      });
+    }
   }
   if (input.text !== undefined) {
     const t = input.text.trim();
